@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>tunables</title>
 <style>
 /* shadcn/ui (new-york, zinc) in plain CSS: the tokens and the component classes are the ones of the
@@ -85,6 +85,8 @@ button,input,textarea{font-family:inherit}
 .group-remove+.group-toggle{margin-left:0}
 .group.target-group{margin:0 0 12px;padding:14px 20px 16px;border:1px solid hsl(var(--border));border-radius:var(--radius)}
 .group.target-group>.group-head{margin-bottom:4px}
+.group.target-group .field,.group.target-group .rows>.field{padding-left:0;padding-right:0}
+.group.target-group .card{border:0;border-radius:0;background:transparent;box-shadow:none} /* a rule in a group is not a card in a card */
 .group.target-group.collapsed{padding-bottom:12px}
 .group-or{display:flex;align-items:center;gap:12px;margin:0 0 12px;color:hsl(var(--muted-foreground));font-size:12px;line-height:16px;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
 .group-or::before,.group-or::after{content:"";flex:1;height:1px;background:hsl(var(--border))}
@@ -291,7 +293,8 @@ main{max-width:768px;margin:0 auto;padding:32px 24px calc(64px + env(safe-area-i
   .group.level-1{margin-top:44px}
   .group.level-2{margin-top:18px}
   .group.level-3{margin-top:14px}
-  .group-head{padding:0 16px}
+  .group-head,.feature-add{padding:0 16px}
+  .target-group .group-head,.target-group .feature-add{padding:0} /* the card has its own */
   .card{border-radius:0;border-left:0;border-right:0;box-shadow:none}
   .level-1>.group-head>.heading{font-size:20px;line-height:28px}
   .level-2>.group-head>.heading{font-size:18px;line-height:26px}
@@ -1318,13 +1321,22 @@ function powerSwitch(node, title) {
   return { power, messages: [...row.el.querySelectorAll(".message")] };
 }
 
+// a group somewhere inside a feature (the feature itself is not: it has a page)
+function inFeatureTree(key) {
+  const parts = key.split(".");
+  return parts.slice(0, -1).some((_, i) => (groupMeta.get(parts.slice(0, i + 1).join(".")) || {}).feature);
+}
+
 function renderGroup(node, level, name, inFeature = false, flat = false) {
   const meta = groupMeta.get(node.key) || {};
   if (meta.groupList) return renderGroupList(node, level);
   const title = meta.name || name;
   const section = el("section", { className: "group level-" + Math.min(level, 3) + (meta.rule ? " rule" : "") + (meta.feature ? " feature" : "") + (meta.targetGroup ? " target-group" : "") });
   if (level > 0) {
-    let link = el("a", { className: "heading-link", href: "#/" + encodeURIComponent(node.key), title: "Open " + title }, title, icon("chevronRight"));
+    // a feature has a page, but nothing inside it does: no deeper
+    let link = inFeatureTree(node.key)
+      ? el("span", { className: "heading-link", textContent: title })
+      : el("a", { className: "heading-link", href: "#/" + encodeURIComponent(node.key), title: "Open " + title }, title, icon("chevronRight"));
     let nameRow = null;
     if (meta.targetGroup) { // a group of a feature has its name in the heading, to be changed there
       const f = node.rows.find((x) => x.name === "name").f;
@@ -1950,6 +1962,13 @@ function show(meta, raw) {
     key = "";
     node = root;
     history.replaceState(null, "", location.pathname + location.search);
+  }
+  if (key && inFeatureTree(key)) { // nothing inside a feature has a page: the feature holds it
+    const up = key.split(".");
+    while (up.length && inFeatureTree(up.join("."))) up.pop();
+    key = up.join(".");
+    node = key ? findNode(root, key) : root;
+    history.replaceState(null, "", location.pathname + location.search + (key ? "#/" + encodeURIComponent(key) : ""));
   }
   const parts = key ? key.split(".") : [];
   const titles = parts.map((seg, i) => (groupMeta.get(parts.slice(0, i + 1).join(".")) || {}).name || seg);

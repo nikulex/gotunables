@@ -10,6 +10,7 @@
 :root{color-scheme:light dark;--background:0 0% 100%;--foreground:240 10% 3.9%;--popover:0 0% 100%;--popover-foreground:240 10% 3.9%;--primary:240 5.9% 10%;--primary-foreground:0 0% 98%;--secondary:240 4.8% 95.9%;--secondary-foreground:240 5.9% 10%;--muted:240 4.8% 95.9%;--muted-foreground:240 3.8% 46.1%;--accent:240 4.8% 95.9%;--accent-foreground:240 5.9% 10%;--destructive:0 84.2% 60.2%;--border:240 5.9% 90%;--input:240 5.9% 90%;--ring:240 10% 3.9%;--orange:8 100% 57%;--radius:.5rem;--grey:240 5.9% 90%/.7;--grey-hover:240 4.9% 83.9%/.7;--shadow:0 1px 3px 0 rgb(0 0 0/.1),0 1px 2px -1px rgb(0 0 0/.1);--shadow-sm:0 1px 2px 0 rgb(0 0 0/.05);--shadow-md:0 4px 6px -1px rgb(0 0 0/.1),0 2px 4px -2px rgb(0 0 0/.1);--shadow-lg:0 10px 15px -3px rgb(0 0 0/.1),0 4px 6px -4px rgb(0 0 0/.1)}
 @media (prefers-color-scheme:dark){:root{--background:240 10% 3.9%;--foreground:0 0% 98%;--popover:240 10% 3.9%;--popover-foreground:0 0% 98%;--primary:0 0% 98%;--primary-foreground:240 5.9% 10%;--secondary:240 3.7% 15.9%;--secondary-foreground:0 0% 98%;--muted:240 3.7% 15.9%;--muted-foreground:240 5% 64.9%;--accent:240 3.7% 15.9%;--accent-foreground:0 0% 98%;--destructive:0 62.8% 50.6%;--border:240 3.7% 15.9%;--input:240 3.7% 15.9%;--ring:240 4.9% 83.9%;--grey:240 3.7% 15.9%/.7;--grey-hover:240 5.2% 33.9%/.7}}
 html{scrollbar-gutter:stable} /* room for the scrollbar is always kept: the page does not shift when it appears */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%} /* iOS enlarges the text of a block that it finds wide */
 *{box-sizing:border-box;border-color:hsl(var(--border))}
 body{position:relative;margin:0;background:hsl(var(--background));color:hsl(var(--foreground));font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 button,input,textarea{font-family:inherit}
@@ -42,7 +43,7 @@ button,input,textarea{font-family:inherit}
 .select-trigger:focus{outline:none;box-shadow:0 0 0 1px hsl(var(--ring))}
 .select-trigger>span{overflow:hidden;text-overflow:ellipsis}
 .select-trigger>svg{flex:none;width:16px;height:16px;opacity:.5}
-.select-content{position:fixed;z-index:50;min-width:8rem;overflow-x:hidden;overflow-y:auto;border:1px solid hsl(var(--border));border-radius:calc(var(--radius) - 2px);background:hsl(var(--popover));color:hsl(var(--popover-foreground));box-shadow:var(--shadow-md);animation:select-in .15s ease-out}
+.select-content{position:fixed;z-index:50;min-width:8rem;max-width:calc(100vw - 16px);overflow-x:hidden;overflow-y:auto;border:1px solid hsl(var(--border));border-radius:calc(var(--radius) - 2px);background:hsl(var(--popover));color:hsl(var(--popover-foreground));box-shadow:var(--shadow-md);animation:select-in .15s ease-out}
 .select-content[data-side=top]{transform-origin:bottom}
 .select-content[data-side=bottom]{transform-origin:top}
 @keyframes select-in{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}

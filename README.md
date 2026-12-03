@@ -99,8 +99,9 @@ convention used by the demo (and what tuneboard will suggest for a new source).
 
   `tunables.Item[ID]` is `{ID, Name, ImageSrc}`; the picture is small (drawn 24px), an `https` URL or a `data:image/`
   URI. The id type (int, uint, string, of any size) must be the type of the setting or of its item: `New` checks it,
-  and that every `source:` is registered. In the UI the chosen ones are chips with their pictures, and a list opens
-  under an input as you type (a pause of 250 ms, the earlier request is cancelled). A change is refused when one of its
+  and that every `source:` is registered. In the UI a list or a set shows the chosen ones as chips with their pictures
+  under an input, and the list opens under it; one value is a select that shows what is chosen, with the search in its
+  list and a cross to choose nobody (for a `*T`). The search waits 250 ms after typing, the earlier request is cancelled. A change is refused when one of its
   ids is not found by `Get`; an id that was saved and deleted later stays, and is shown as "not found". `Search` and
   `Get` are cut off after 5 seconds, `limit` is at most 50, a query at most 100 characters, and what they fail with
   goes to the log, not to the page. With `custom:true` the page also offers **Add "…" as typed** on top of the list

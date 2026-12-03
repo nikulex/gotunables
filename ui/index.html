@@ -148,6 +148,18 @@ button,input,textarea{font-family:inherit}
 /* ---- Picker: entries of a data source, chosen as chips, searched in an input with a list under it ---- */
 .picker{display:flex;flex-direction:column;align-items:flex-start;gap:10px;width:100%}
 .picker-input{width:100%;max-width:24rem}
+/* one choice is a select: what is chosen is in the trigger, the search is in the list it opens */
+.picker-single{display:flex;align-items:center;gap:8px;width:100%}
+.picker-single .picker-input{flex:1;justify-content:flex-start}
+.picker-single .picker-input>svg{margin-left:auto}
+.picker-value{display:flex;min-width:0;align-items:center;gap:8px}
+.picker-value>span:not(.avatar){overflow:hidden;text-overflow:ellipsis}
+.picker-value>.avatar,.picker-value>.chip-sub{flex:none}
+.picker-value.empty,.picker-value.missing{color:hsl(var(--muted-foreground))}
+.picker-single>.chip-x{flex:none}
+.picker-single>.chip-x[hidden]{display:none}
+.picker-head{position:sticky;top:0;z-index:1;background:hsl(var(--popover))}
+.picker-head .pick-custom-host{position:static}
 .avatar{display:inline-flex;flex:none;align-items:center;justify-content:center;width:24px;height:24px;border-radius:9999px;background:hsl(var(--muted));color:hsl(var(--muted-foreground));font-size:11px;line-height:1;font-weight:600;object-fit:cover;overflow:hidden;outline:1px solid hsl(var(--border));outline-offset:-1px}
 /* a name without a picture is its first letter on a colour of its own (from the name), clear of the grey of a chip or of a row under the pointer */
 .avatar.letter{--h:210;background:hsl(var(--h) 55% 88%);color:hsl(var(--h) 60% 26%);outline-color:hsl(var(--h) 40% 76%)}
@@ -798,30 +810,49 @@ function Picker(f, onChange) {
   const value = () => (multi ? ids.slice() : ids.length ? ids[0] : null);
 
   const chips = el("div", { className: "chips" });
-  const input = Input({ className: "picker-input", placeholder: "Search…", autocomplete: "off", spellcheck: false });
-  input.setAttribute("role", "combobox");
+  const input = Input({ className: multi ? "picker-input" : "select-search", placeholder: "Search…", autocomplete: "off", spellcheck: false });
   input.setAttribute("aria-autocomplete", "list");
-  input.setAttribute("aria-expanded", "false");
-  const root = el("div", { className: "picker" }, input, chips); // the input on top, the list of the chosen under it
+  // many: the input on top, the list of the chosen under it. One: a select, the input is in its list
+  const shown = el("span", { className: "picker-value" });
+  const trigger = multi ? null : el("button", { type: "button", className: "select-trigger picker-input" }, shown, icon("chevronDown"));
+  const clear = !multi && f.optional ? el("button", { type: "button", className: "chip-x" }, icon("luX")) : null;
+  const anchor = trigger || input; // what the list opens under
+  anchor.setAttribute("role", "combobox");
+  anchor.setAttribute("aria-expanded", "false");
+  const root = multi ? el("div", { className: "picker" }, input, chips) : el("div", { className: "picker-single" }, trigger, ...(clear ? [clear] : []));
+
+  // a chosen one: its picture, name and id; the id alone when the name is not known
+  const drawn = (id) => {
+    const e = known(id);
+    return e
+      ? [Avatar(e), el("span", { textContent: e.name }), el("span", { className: "chip-sub", textContent: "#" + id })]
+      : [el("span", { textContent: "#" + id + (lookedUp.has(id) && !f.custom ? " (not found)" : "") })];
+  };
+  const named = (id) => known(id)?.name ?? id;
+  const remove = (id) => { ids = ids.filter((x) => x !== id); render(); onChange(value()); };
 
   function render() {
+    if (!multi) return renderOne();
     chips.replaceChildren();
-    if (ids.length === 0) chips.append(el("span", { className: "chips-empty", textContent: multi ? "No items" : "Nobody chosen" }));
+    if (ids.length === 0) chips.append(el("span", { className: "chips-empty", textContent: "No items" }));
     for (const id of ids) {
-      const e = known(id);
-      const kids = e
-        ? [Avatar(e), el("span", { textContent: e.name }), el("span", { className: "chip-sub", textContent: "#" + id })]
-        : [el("span", { textContent: "#" + id + (lookedUp.has(id) && !f.custom ? " (not found)" : "") })];
-      const chip = el("span", { className: "chip has-avatar" + (e ? "" : " missing") }, ...kids);
-      if (multi || f.optional) {
-        const rm = el("button", { type: "button", className: "chip-x", ariaLabel: "Remove " + (e ? e.name : id) }, icon("luX"));
-        rm.onclick = () => { ids = ids.filter((x) => x !== id); render(); onChange(value()); };
-        chip.append(rm);
-      }
-      chips.append(chip);
+      const rm = el("button", { type: "button", className: "chip-x", ariaLabel: "Remove " + named(id) }, icon("luX"));
+      rm.onclick = () => remove(id);
+      chips.append(el("span", { className: "chip has-avatar" + (known(id) ? "" : " missing") }, ...drawn(id), rm));
     }
     input.disabled = full();
-    input.placeholder = full() ? "The limit is reached" : multi || ids.length === 0 ? "Search…" : "Search to change…";
+    input.placeholder = full() ? "The limit is reached" : "Search…";
+  }
+
+  function renderOne() {
+    const id = ids[0];
+    shown.className = "picker-value" + (id === undefined ? " empty" : known(id) ? "" : " missing");
+    shown.replaceChildren(...(id === undefined ? [el("span", { textContent: "Nobody chosen" })] : drawn(id)));
+    if (clear) {
+      clear.hidden = id === undefined;
+      clear.ariaLabel = "Remove " + (id === undefined ? "" : named(id));
+      clear.onclick = () => remove(id);
+    }
   }
 
   // the names of the chosen ids that are not known yet
@@ -859,7 +890,7 @@ function Picker(f, onChange) {
 
   function place() {
     if (!menu) return;
-    const r = input.getBoundingClientRect();
+    const r = anchor.getBoundingClientRect();
     menu.style.minWidth = r.width + "px";
     const room = innerHeight - r.bottom - 8;
     const above = r.top - 8;
@@ -901,7 +932,7 @@ function Picker(f, onChange) {
     ids = multi ? [...ids, id] : [id];
     if (f.type === "set") ids.sort(order);
     input.value = "";
-    close();
+    close(true);
     render();
     onChange(value());
     resolve(); // the source may know it after all: the name is then shown
@@ -1013,21 +1044,25 @@ function Picker(f, onChange) {
     renderMenu();
   }
 
-  const outside = (e) => { if (menu && !menu.contains(e.target) && e.target !== input) close(); };
+  const outside = (e) => { if (menu && !menu.contains(e.target) && !anchor.contains(e.target)) close(); };
   const onScroll = (e) => { if (menu && !menu.contains(e.target)) close(); };
   function open() {
     if (menu || input.disabled) return;
-    menu = el("div", { className: "select-content", role: "listbox" }, el("div", { className: "pick-custom-host" }), el("div", { className: "select-viewport" }));
+    const head = el("div", { className: "picker-head" }, ...(multi ? [] : [input]), el("div", { className: "pick-custom-host" }));
+    menu = el("div", { className: "select-content", role: "listbox" }, head, el("div", { className: "select-viewport" }));
+    if (!multi) input.value = "";
     document.body.append(menu);
     menu.addEventListener("scroll", () => { if (menu.scrollTop + menu.clientHeight >= menu.scrollHeight - 48) loadMore(); });
-    input.setAttribute("aria-expanded", "true");
+    anchor.setAttribute("aria-expanded", "true");
     document.addEventListener("pointerdown", outside, true);
     addEventListener("resize", close);
     addEventListener("scroll", onScroll, true);
     renderMenu();
+    if (!multi) input.focus({ preventScroll: true });
     search(0);
   }
-  function close() {
+  // refocus: back to the trigger, when the list is closed from inside
+  function close(refocus) {
     if (!menu) return;
     clearTimeout(timer);
     ctrl?.abort();
@@ -1039,11 +1074,12 @@ function Picker(f, onChange) {
     active = -1;
     more = paging = pageError = false;
     nextToken = undefined;
-    input.setAttribute("aria-expanded", "false");
+    anchor.setAttribute("aria-expanded", "false");
     input.removeAttribute("aria-activedescendant");
     document.removeEventListener("pointerdown", outside, true);
     removeEventListener("resize", close);
     removeEventListener("scroll", onScroll, true);
+    if (refocus === true && trigger) trigger.focus({ preventScroll: true });
   }
 
   function choose(e) {
@@ -1055,13 +1091,18 @@ function Picker(f, onChange) {
       ids = [e.id];
     }
     input.value = "";
-    close();
+    close(true);
     render();
     onChange(value());
   }
 
-  input.addEventListener("focus", open);
-  input.addEventListener("click", open);
+  if (multi) {
+    input.addEventListener("focus", open);
+    input.addEventListener("click", open);
+  } else {
+    trigger.onclick = () => (menu ? close(true) : open());
+    trigger.onkeydown = (e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); } };
+  }
   input.addEventListener("input", () => { if (!menu) open(); else { renderMenu(); search(250); } }); // "add as typed" follows every key, the search waits
   input.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1075,8 +1116,8 @@ function Picker(f, onChange) {
       else if (active >= 0 && results[active]) { e.preventDefault(); choose(results[active]); }
       else if (f.custom && state === "idle" && typedId() !== undefined) { e.preventDefault(); addCustom(); } // nothing found: the typed one
     } else if (e.key === "Escape") {
-      if (menu) { e.preventDefault(); close(); }
-    } else if (e.key === "Tab") close();
+      if (menu) { e.preventDefault(); close(true); }
+    } else if (e.key === "Tab") close(true);
   });
 
   render();

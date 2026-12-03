@@ -311,18 +311,31 @@ func (c *core) publish(cfg reflect.Value) {
 	c.state.Store(&snapshot{cfg: cfg, version: c.seq.Add(1)})
 }
 
-// loadStored builds a config from the defaults plus whatever the Store holds. Invalid saved values fall back
-// to the default.
+// loadStored builds a config from the defaults plus whatever the Store holds.
 func (c *core) loadStored() (reflect.Value, error) {
-	// Decode onto a copy that already holds the defaults, so fields missing from the saved data keep them.
-	loaded := reflect.New(c.typ)
-	loaded.Elem().Set(c.defaults.Elem())
-	for _, gs := range c.groupSets { // the stored groups are read onto nothing: a list that is not there keeps the default, one that is replaces it
-		loaded.Elem().FieldByIndex(gs.index).SetZero()
-	}
+	loaded := c.blank()
 	if err := c.opts.store.Load(loaded.Interface()); err != nil {
 		return reflect.Value{}, fmt.Errorf("tunables: load: %w", err)
 	}
+	return c.accept(loaded)
+}
+
+// blank is what a Store decodes onto: a copy that already holds the defaults, so fields missing from the saved data
+// keep them. It shares no list with the defaults (a decoder writes into the one it finds).
+func (c *core) blank() reflect.Value {
+	v := reflect.New(c.typ)
+	v.Elem().Set(c.defaults.Elem())
+	for _, f := range c.fields {
+		f.write(v.Elem().FieldByIndex(f.index), f.def)
+	}
+	for _, gs := range c.groupSets { // the stored groups are read onto nothing: a list that is not there keeps the default, one that is replaces it
+		v.Elem().FieldByIndex(gs.index).SetZero()
+	}
+	return v
+}
+
+// accept makes a config of what a Store decoded. Invalid saved values fall back to the default.
+func (c *core) accept(loaded reflect.Value) (reflect.Value, error) {
 	cfg := reflect.New(c.typ)
 	cfg.Elem().Set(c.defaults.Elem())
 	for _, f := range c.fields {
@@ -433,6 +446,9 @@ func (c *core) commit(mutate func(cfg reflect.Value)) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	if u, ok := c.opts.store.(Updater); ok {
+		return c.update(u, mutate)
+	}
 	next := reflect.New(c.typ)
 	next.Elem().Set(c.state.Load().cfg.Elem())
 	mutate(next)
@@ -440,6 +456,23 @@ func (c *core) commit(mutate func(cfg reflect.Value)) error {
 		if err := c.opts.store.Save(next.Interface()); err != nil {
 			return fmt.Errorf("tunables: save: %w", err)
 		}
+	}
+	c.publish(next)
+	return nil
+}
+
+// update is commit on a Store that others change too: mutate is applied to what is saved now, not to what this
+// process knows. c.mu is held.
+func (c *core) update(u Updater, mutate func(cfg reflect.Value)) error {
+	loaded := c.blank()
+	var next reflect.Value
+	err := u.Update(loaded.Interface(), func() (err error) {
+		mutate(loaded)
+		next, err = c.accept(loaded)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("tunables: save: %w", err)
 	}
 	c.publish(next)
 	return nil

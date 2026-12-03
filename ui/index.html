@@ -224,11 +224,29 @@ nav[hidden],a.btn[hidden]{display:none}
 .bar:not(.stuck) .bar-home{pointer-events:none} /* the name is not there yet */
 .hero{padding:0 0 36px}
 .hero[hidden]{display:none}
+/* until the first answer there is nothing to name: a spinner alone (a page that came with its values never shows it) */
+.spinner{display:none;width:56px;height:56px;margin:96px auto;border:5px solid hsl(var(--border));border-top-color:hsl(var(--foreground));border-radius:9999px;animation:spin .7s linear infinite}
+body.loading .spinner{display:block}
+body.loading .hero,body.loading .bar{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
 .hero-title{margin:0;font-size:44px;line-height:1.05;font-weight:800;letter-spacing:-.035em;overflow-wrap:anywhere}
 .hero-desc{margin:14px 0 0;max-width:38rem;font-size:20px;line-height:1.5;font-weight:450;white-space:pre-line;color:hsl(var(--foreground)/.85)}
 .hero-desc:empty{display:none}
 .action{width:6.5rem} /* the same width for both buttons */
 .action svg{display:none;width:16px;height:16px}
+/* what a server that hosts the page adds to it: a way back before the name; in the title block, and in the navbar when
+   that has come with the name */
+.bar-back{flex:none;width:32px;padding:0;border-radius:9999px;box-shadow:none;text-decoration:none}
+.bar-back[hidden]{display:none}
+.bar .bar-back{transition:opacity .3s,transform .3s,visibility .3s} /* goes and comes as the name beside it does */
+.bar:not(.stuck) .bar-back{opacity:0;transform:translateY(6px);visibility:hidden}
+.hero-head .bar-back svg{display:block}
+.bar-back svg{width:16px;height:16px}
+/* in the title block the arrow is centred where the weight of the name is: a little under the middle of its line, the
+   lower case letters pull it down */
+.hero-head{display:flex;align-items:center;gap:12px}
+.hero-head .bar-back{position:relative;top:2px;width:30px;height:30px}
+.hero-head .hero-title{min-width:0}
 .bar-in{display:flex;min-height:64px;max-width:768px;align-items:center;justify-content:space-between;gap:12px;margin:0 auto;padding:12px 24px}
 .title{flex:1;min-width:0;line-height:20px} /* the name and the crumbs are one line of text: the same baseline, and a wrap goes on under the name */
 .actions{display:flex;flex:none;gap:8px}
@@ -278,6 +296,9 @@ main{max-width:768px;margin:0 auto;padding:32px 24px calc(64px + env(safe-area-i
 
 .field-block{flex-direction:column;align-items:stretch;gap:8px;min-height:0}
 .field-text{display:grid;min-width:0;gap:4px}
+.history{display:inline-flex;flex:none;margin-left:6px;vertical-align:-2px;border-radius:calc(var(--radius) - 4px);color:hsl(var(--muted-foreground));opacity:.6}
+.history:hover,.history:focus-visible{opacity:1;color:hsl(var(--foreground))}
+.history svg{width:14px;height:14px}
 .label{font-size:16px;line-height:1;font-weight:500;overflow-wrap:anywhere} /* the same size on every level: only headings change */
 .field.dirty .label::after{content:"*";margin-left:4px;color:hsl(var(--orange));font-weight:700}
 .description{margin:0;color:hsl(var(--muted-foreground));font-size:14px;line-height:1.25}
@@ -295,6 +316,8 @@ main{max-width:768px;margin:0 auto;padding:32px 24px calc(64px + env(safe-area-i
   .bar-in{min-height:56px;padding:10px 16px}
   .hero{padding:0 16px 24px}
   .hero-title{font-size:34px}
+  .hero-head .bar-back{width:26px;height:26px}
+  .hero-head .bar-back svg{width:14px;height:14px}
   .hero-desc{margin-top:10px;font-size:17px}
   .bar-title{font-size:18px}
   /* icons instead of words on the buttons of the navbar */
@@ -335,19 +358,22 @@ main{max-width:768px;margin:0 auto;padding:32px 24px calc(64px + env(safe-area-i
 <body>
 <header class="bar" id="bar">
   <div class="bar-in">
+    <a class="btn btn-secondary size-sm bar-back" id="back" hidden></a>
     <div class="title"><a class="bar-home" href="#" aria-label="Main page"><span class="bar-title" id="name">tunables</span></a><nav id="crumbs" aria-label="breadcrumb" hidden></nav></div>
     <div class="actions" id="actions" hidden></div>
   </div>
 </header>
 <main>
+  <div class="spinner" role="status" aria-label="Loading"></div>
   <section class="hero" id="hero">
-    <h1 class="hero-title" id="heroName">tunables</h1>
+    <div class="hero-head" id="heroHead"><h1 class="hero-title" id="heroName">tunables</h1></div>
     <p class="hero-desc" id="desc"></p>
   </section>
   <p class="banner" id="banner" hidden></p>
   <div id="root"></div>
 </main>
 <script type="application/json" id="boot">null</script>
+<script type="application/json" id="host-data">null</script>
 <script>
 "use strict";
 class AuthError extends Error {}
@@ -379,6 +405,7 @@ const ICON = {
   luCheck: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>',
   luRotateCcw: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>',
   sliders: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>',
+  history: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>',
   hash: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></svg>',
   shuffle: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>',
   luX: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
@@ -386,6 +413,30 @@ const ICON = {
   minus: '<svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
 };
 const icon = (name) => { const t = document.createElement("template"); t.innerHTML = ICON[name]; return t.content.firstChild; };
+
+// A server that hosts the page for the apps (tuneboard) says in #host-data what it adds: {home: {title, href},
+// history: "/…{key}…"} (the history of a setting, a group or a feature). The page of an app on its own has null there. Only
+// addresses on this site are followed.
+const hosting = JSON.parse($("host-data").textContent) || {};
+const onSite = (address) => typeof address === "string" && /^\/(?![\/\\])/.test(address);
+
+function historyLink(key, title) {
+  if (!onSite(hosting.history)) return null;
+  return el("a", { className: "history", href: hosting.history.replace("{key}", encodeURIComponent(key)), title: "History of " + title, ariaLabel: "History of " + title }, icon("history"));
+}
+
+function showHost() {
+  if (hosting.home && onSite(hosting.home.href)) {
+    const back = $("back");
+    back.href = hosting.home.href;
+    back.title = back.ariaLabel = hosting.home.title;
+    back.replaceChildren(icon("arrowLeft"));
+    back.hidden = false;
+    const inTitle = back.cloneNode(true);
+    inTitle.id = "heroBack";
+    $("heroHead").prepend(inTitle);
+  }
+}
 
 // ---- components (each returns {el, set(value)}) ----
 
@@ -1258,7 +1309,7 @@ function setCollapsed(key, value) {
   try { localStorage.setItem("tunables-collapsed", JSON.stringify(all)); } catch { /* a browser that keeps nothing: it is folded for this visit */ }
 }
 
-// What a folded Rule says in its heading: "only rs, ua · except safari".
+// What a folded Rule says in its heading: "only rs, ua | except safari".
 function ruleSummary(node) {
   const values = (name) => {
     const r = node.rows.find((x) => x.name === name);
@@ -1272,7 +1323,7 @@ function ruleSummary(node) {
   const except = values("exclude");
   if (only.length) parts.push("only " + some(only));
   if (except.length) parts.push("except " + some(except));
-  return parts.join(" · ");
+  return parts.join(" | ");
 }
 
 // A folded group still tells that something in it is not saved (an orange * after its name) and what a Rule holds.
@@ -1411,7 +1462,8 @@ function renderGroup(node, level, name, inFeature = false, flat = false) {
     const power = enabled && enabled.power;
     // a group of a feature is a card: no dots before its name; the rules in it have one, the card is their parent
     const marker = meta.targetGroup ? [] : meta.rule && inFeature && !flat ? depthMarker(2) : depthMarker(level);
-    const heading = el("h" + Math.min(level + 1, 4), { className: "heading" }, ...marker, link, ...(summary ? [summary] : []), ...(traffic ? [traffic] : []), ...(remove ? [remove] : []), ...(power ? [power] : []), toggle);
+    const history = meta.feature || !inFeatureTree(node.key) ? historyLink(node.key, title) : null; // of all under it; inside a feature it is the feature's
+    const heading = el("h" + Math.min(level + 1, 4), { className: "heading" }, ...marker, link, ...(history ? [history] : []), ...(summary ? [summary] : []), ...(traffic ? [traffic] : []), ...(remove ? [remove] : []), ...(power ? [power] : []), toggle);
     const head = el("div", { className: "group-head" }, heading);
     if (meta.desc) head.append(el("p", { textContent: meta.desc }));
     if (enabled) head.append(...enabled.messages);
@@ -1801,7 +1853,8 @@ function renderPage(node, ancestors) {
   const section = el("section", { className: "group level-" + Math.min(depth, 3) });
   const enabled = meta.feature ? powerSwitch(node, ancestors[depth - 1]) : null;
   const traffic = meta.feature ? featureTraffic(node) : null;
-  const head = el("div", { className: "group-head" }, el("h" + Math.min(depth + 1, 4), { className: "heading" }, ...depthMarker(depth), el("span", { textContent: ancestors[depth - 1] }), ...(traffic ? [traffic] : []), ...(enabled ? [enabled.power] : [])));
+  const history = meta.feature || !inFeatureTree(node.key) ? historyLink(node.key, ancestors[depth - 1]) : null;
+  const head = el("div", { className: "group-head" }, el("h" + Math.min(depth + 1, 4), { className: "heading" }, ...depthMarker(depth), el("span", { textContent: ancestors[depth - 1] }), ...(history ? [history] : []), ...(traffic ? [traffic] : []), ...(enabled ? [enabled.power] : [])));
   if (meta.desc) head.append(el("p", { textContent: meta.desc }));
   if (enabled) head.append(...enabled.messages);
   section.append(head);
@@ -1840,7 +1893,10 @@ function makeRow(name, f) {
     updateBar();
   };
 
-  const text = el("div", { className: "field-text" }, el("div", { className: "label", textContent: name }));
+  const label = el("div", { className: "label", textContent: name });
+  const history = lastData && lastData.schema.fields.some((x) => x.key === f.key) ? historyLink(f.key, name) : null; // not the parts of a group of a feature: its history is the feature's
+  if (history) label.append(history);
+  const text = el("div", { className: "field-text" }, label);
   if (f.desc) text.append(el("p", { className: "description", textContent: f.desc }));
   const message = el("p", { className: "message", hidden: true });
   text.append(message);
@@ -1943,12 +1999,14 @@ async function saveAll() {
   let groupsSaved = false;
   saving = true;
   updateBar();
+  // every write of one Save says so: a server that keeps a log of the changes puts them together
+  const save = { headers: { "Tunables-Save": Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) } };
   try {
     for (const [key, value] of [...pending]) {
       if (groupSetsOf().some((gs) => underSet(gs, key))) continue; // the groups of a feature go as one value, below
       const row = rows.get(key);
       try {
-        const next = await api("PUT", "values/" + encodeURIComponent(key), { value });
+        const next = await api("PUT", "values/" + encodeURIComponent(key), { value }, undefined, save);
         pending.delete(key);
         if (row) { row.fail(null); row.apply(next); }
       } catch (e) {
@@ -1960,7 +2018,7 @@ async function saveAll() {
       if (!groupSetDirty(gs)) continue;
       const message = groupMessages.get(gs.key);
       try {
-        await api("PUT", "values/" + encodeURIComponent(gs.key), { value: composeGroups(gs) });
+        await api("PUT", "values/" + encodeURIComponent(gs.key), { value: composeGroups(gs) }, undefined, save);
         groupsSaved = true;
         groupDrafts.delete(gs.key);
         for (const k of [...groupDeleted]) if (k.startsWith(gs.key + "\u0000")) groupDeleted.delete(k);
@@ -2017,7 +2075,7 @@ function show(meta, raw) {
 
   $("banner").hidden = true;
   $("desc").textContent = key ? "" : (meta.description || "").trim(); // on a group's page the description sits under its heading
-  document.title = [...titles.slice(-1), meta.name, "tunables"].join(" · ");
+  document.title = [...titles.slice(-1), meta.name, "tunables"].join(" | ");
 
   // the header: the name on the main page; the name, then the breadcrumbs on the page of a group
   $("name").textContent = meta.name;
@@ -2071,9 +2129,14 @@ async function load() {
       lastData ? lastData.meta : api("GET", "meta"),
       api("GET", "schema", undefined, undefined, { headers: schemaTag && lastData ? { "If-None-Match": schemaTag } : {}, response: (res) => { schemaTag = res.headers.get("ETag") || schemaTag; } }),
     ]);
-    if (schema) show(meta, schema);
+    if (schema) {
+      document.body.classList.remove("loading"); // before it is drawn: the navbar measures where the title is
+      show(meta, schema);
+    }
   } catch (e) {
+    document.body.classList.remove("loading"); // the token is asked for, or the error told
     if (e instanceof AuthError) return;
+    if (!lastData) $("heroName").textContent = $("name").textContent = ""; // nobody has said what this is
     $("banner").textContent = "Could not load: " + e.message;
     $("banner").hidden = false;
   }
@@ -2095,12 +2158,16 @@ addEventListener("beforeunload", (e) => { if (pending.size) e.preventDefault(); 
 
 // The server puts the current values into the page (not when a token is set): render them right away, with no
 // request and no empty first paint, then keep the page live by polling.
+showHost(); // before anything is asked: the way out is there also when the app does not answer
 const boot = JSON.parse($("boot").textContent);
 if (boot) {
   for (const [source, list] of Object.entries(boot.items || {})) for (const e of list) entries.set(entryKey(source, e.id), e); // the names of the chosen: no request for each
   schemaTag = boot.tag; // the ETag of the schema as the server tags it
   show(boot.meta, boot.schema);
-} else load();
+} else {
+  document.body.classList.add("loading");
+  load();
+}
 setInterval(load, 5000);
 </script>
 </body>

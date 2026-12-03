@@ -2,16 +2,15 @@ package tunables
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/nikulex/gotunables/internal/guard"
 	"github.com/nikulex/gotunables/ui"
 )
 
@@ -28,6 +27,7 @@ const protocol = 1
 //	GET    /sources/{name}/search?q=&limit=&offset=|after=  the entries of a data source that match -> {items: [{id, name, image}], more, next};
 //	       a source that is read by a token takes after= (the next of the page before) instead of offset=
 //	GET    /sources/{name}/items?id=&id=     the entries of these ids -> {items: [...]} (the ones that exist)
+//	POST   /sync          what the other instances send, with a Store that is a Syncer (see the peers package)
 //
 // Mount it under a prefix with http.StripPrefix and a trailing slash:
 //
@@ -36,7 +36,15 @@ const protocol = 1
 // Don't put it on a public listener: anyone who reaches it can change your settings (WithToken adds a bearer
 // token, nothing more). Writes also require a JSON content type and a same-host Origin, and the reverse proxy
 // must pass the original Host header.
-func (t *Tunables[T]) Handler() http.Handler { return t.c.handler() }
+func (t *Tunables[T]) Handler() http.Handler {
+	mux := t.c.api()
+	mux.HandleFunc("GET /{$}", t.c.serveUI)
+	return mux
+}
+
+// API is Handler without the page: for an instance whose settings are edited somewhere else, in one place for all
+// instances (see the hub package).
+func (t *Tunables[T]) API() http.Handler { return t.c.api() }
 
 type fieldDTO struct {
 	Key       string   `json:"key"`
@@ -59,25 +67,22 @@ type fieldDTO struct {
 	Optional  bool     `json:"optional,omitempty"` // one entry or none: the value may be null
 }
 
-func (c *core) handler() http.Handler {
+func (c *core) api() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", c.serveUI)
 	mux.HandleFunc("GET /meta", c.guard(false, c.handleMeta))
 	mux.HandleFunc("GET /schema", c.guard(false, c.handleSchema))
 	mux.HandleFunc("PUT /values/{key}", c.guard(true, c.handlePut))
 	mux.HandleFunc("DELETE /values/{key}", c.guard(true, c.handleDelete))
 	mux.HandleFunc("GET /sources/{name}/search", c.guard(false, c.handleSourceSearch))
 	mux.HandleFunc("GET /sources/{name}/items", c.guard(false, c.handleSourceItems))
+	if s, ok := c.opts.store.(Syncer); ok {
+		mux.HandleFunc("POST /sync", c.guard(true, s.ServeSync))
+	}
 	return mux
 }
 
 func (c *core) serveUI(w http.ResponseWriter, _ *http.Request) {
-	h := w.Header()
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Cache-Control", "no-store")
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src https: data:")
-	h.Set("X-Content-Type-Options", "nosniff")
-	if _, err := w.Write(c.page()); err != nil {
+	if err := ui.Serve(w, c.page()); err != nil {
 		c.opts.log.Warn("tunables: write ui", "error", err)
 	}
 }
@@ -118,21 +123,9 @@ func (c *core) page() []byte {
 // guard checks the bearer token and, for writes, the Origin.
 func (c *core) guard(write bool, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if c.opts.token != "" {
-			got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(c.opts.token)) != 1 {
-				c.writeError(w, http.StatusUnauthorized, "missing or wrong token")
-				return
-			}
-		}
-		if write {
-			if o := r.Header.Get("Origin"); o != "" {
-				u, err := url.Parse(o)
-				if err != nil || u.Host != r.Host {
-					c.writeError(w, http.StatusForbidden, "cross-origin write")
-					return
-				}
-			}
+		if status, reason := guard.Check(r, c.opts.token, write); status != 0 {
+			c.writeError(w, status, reason)
+			return
 		}
 		next(w, r)
 	}

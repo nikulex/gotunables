@@ -51,7 +51,7 @@ const initialBackoff = 200 * time.Millisecond
 // timeout bounds every query and the start of the listener: tunables.Store has no context.
 const timeout = 5 * time.Second
 
-// Store implements tunables.Store and tunables.Watcher on Postgres.
+// Store implements tunables.Store, tunables.Watcher and tunables.Updater on Postgres.
 type Store struct {
 	db   *sql.DB
 	name string
@@ -85,8 +85,12 @@ func (s *Store) Load(dst any) error {
 	if err := s.ensure(ctx); err != nil {
 		return err
 	}
+	return s.load(ctx, s.db, dst)
+}
+
+func (s *Store) load(ctx context.Context, q querier, dst any) error {
 	var raw []byte
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM tunables.settings WHERE name = $1`, s.name).Scan(&raw)
+	err := q.QueryRowContext(ctx, `SELECT value FROM tunables.settings WHERE name = $1`, s.name).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -99,19 +103,65 @@ func (s *Store) Load(dst any) error {
 	return nil
 }
 
-// Save writes src (a *T) as the row of this app and notifies the other instances.
-func (s *Store) Save(src any) error {
-	b, err := json.Marshal(src)
-	if err != nil {
-		return err
-	}
+// Update loads the row onto dst, calls change and saves dst, in one transaction that the Updates of the other
+// instances wait for, so that changes made at the same time are all kept. It makes Store a tunables.Updater.
+func (s *Store) Update(dst any, change func() error) (err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if err := s.ensure(ctx); err != nil {
 		return err
 	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err != nil {
+		return fmt.Errorf("update %q: %w", s.name, err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
+			err = errors.Join(err, rbErr)
+		}
+	}()
+	// a lock on the name and not on the row: there is no row before the first change
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "tunables:"+s.name); err != nil {
+		return fmt.Errorf("lock %q: %w", s.name, err)
+	}
+	if err := s.load(ctx, tx, dst); err != nil {
+		return err
+	}
+	if err := change(); err != nil {
+		return err
+	}
+	if err := s.save(ctx, tx, dst); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("save %q: %w", s.name, err)
+	}
+	return nil
+}
+
+// querier is a database or a transaction on it.
+type querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// Save writes src (a *T) as the row of this app and notifies the other instances.
+func (s *Store) Save(src any) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	if err := s.ensure(ctx); err != nil {
+		return err
+	}
+	return s.save(ctx, s.db, src)
+}
+
+func (s *Store) save(ctx context.Context, q querier, src any) error {
+	b, err := json.Marshal(src)
+	if err != nil {
+		return err
+	}
 	// One statement, so the notification is part of the same transaction as the write.
-	_, err = s.db.ExecContext(ctx, `
+	_, err = q.ExecContext(ctx, `
 		WITH up AS (
 			INSERT INTO tunables.settings (name, value) VALUES ($1, $2::jsonb)
 			ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()

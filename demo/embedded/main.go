@@ -1,13 +1,17 @@
-// Demo: `go run ./demo`, open http://127.0.0.1:6767/ and change a value; the terminal prints the new config.
+// Demo of one app with the settings embedded in it, kept in a JSON file: `go run ./demo/embedded`, open http://127.0.0.1:6768/ and change a value; the terminal prints the new config.
+// The same address is added to tuneboard as a source (`bun run demo` there does it): its page and this one show and change the same settings.
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -98,8 +102,12 @@ The terminal prints the new config every time it changes.
 `
 
 func main() {
+	file := flag.String("file", filepath.Join(os.TempDir(), "gotunables-demo.json"), "the file the settings are kept in")
+	address := flag.String("addr", "127.0.0.1:6768", "address to serve on")
+	flag.Parse()
 	t, err := tunables.New(
 		Features{},
+		tunables.WithFile(*file),
 		tunables.WithName(name),
 		tunables.WithDescription(description),
 		tunables.WithSource("people", people()),
@@ -151,8 +159,8 @@ func main() {
 			"beta":         beta.IsEnabled(&f.Beta, &mine),
 		})
 	})
-	log.Println("settings UI: http://127.0.0.1:6767/")
-	log.Fatal(http.ListenAndServe("127.0.0.1:6767", mux))
+	log.Printf("settings UI: http://%s/  kept in %s", *address, *file)
+	log.Fatal(http.ListenAndServe(*address, mux))
 }
 
 // byToken reads a source that takes an offset as one that takes a token, as an API that has no offset would be: the token is an

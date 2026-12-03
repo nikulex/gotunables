@@ -30,12 +30,35 @@ if t.Get().Checkout.Enabled { ... } // a plain struct, a change shows up on the 
 
 ## Try it
 
-```
-go run ./demo    # open http://127.0.0.1:6767/, change a value, the terminal prints the new config
-```
+| example | run | open |
+|---|---|---|
+| one instance, the page in it, a JSON file | `go run ./demo/embedded` | http://127.0.0.1:6768/ |
+| several instances, the page in each, a file each (`peers`) | `go run ./demo/multiinstance` | http://127.0.0.1:6781/tunables/ ... 6783 |
+| several instances, the page in each, one Postgres (`store/pg`) | `cd store/pg && go run ./demo -dsn 'postgres://…'` | http://127.0.0.1:6801/tunables/ ... 6803 |
+| one page for several instances (`hub`) | `go run ./demo/multiinstance -hub` | http://127.0.0.1:6780/demo/ |
+| [tuneboard](https://github.com/nikulex/tuneboard): several sources (apps without a page, and the embedded one), users, log | `bun run demo` in tuneboard | http://127.0.0.1:6767/ |
 
-The library opens no port itself: you give `t.Handler()` to your own server, on any address. `6767` is just the
-convention used by the demo (and what tuneboard will suggest for a new source).
+A Postgres to try with: `docker run --rm -p 127.0.0.1:55432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17`, then
+`-dsn 'postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable'`.
+
+With several instances change a setting on one (the page, or the `curl` the demo prints) and every instance prints
+what it reads now; type the number of an instance and Enter to stop it, again to start it and see it catch up. How a
+program is wired for it is in the [test instance](demo/multiinstance/instance/instance.go); the
+[bootstrapper](demo/multiinstance/bootstrap/bootstrap.go) starts them. The apps tuneboard is tried with are in
+[demo/sources](demo/sources/main.go); the token of their APIs is `TUNEBOARD_TOKEN`, taken from the
+environment, `.env` or `../tuneboard/.env`.
+
+## Which to take
+
+| | |
+|---|---|
+| one app, one instance | the page in it: `t.Handler()` |
+| several instances, there is a Postgres | `store/pg`, the same page |
+| several instances, no database | `peers` |
+| one page for them, set by configuration | `t.API()` in the apps, `hub` or `cmd/tunables-hub` |
+| several apps, people who sign in, who changed what | `t.API()` in the apps, [tuneboard](https://github.com/nikulex/tuneboard) |
+
+The library opens no port itself: you give `t.Handler()` to your own server, on any address.
 
 ## Schema
 
@@ -57,7 +80,7 @@ convention used by the demo (and what tuneboard will suggest for a new source).
   | `minlen`, `maxlen` | how many items a list or a set may hold (at most 1000 anyway) |
   | `source` | the data source the ids are picked from (see "Picking from existing data") |
   | `custom` | with `source`: `custom:true` lets an id the source does not know be added by hand too |
-  | `collapsed` | on a nested struct only: `collapsed:true` shows the group folded until someone opens it (the page remembers what they chose, by source). A folded group still tells that something in it is not saved, and a folded Rule says what it holds: "only rs, ua · except safari" |
+  | `collapsed` | on a nested struct only: `collapsed:true` shows the group folded until someone opens it (the page remembers what they chose, by source). A folded group still tells that something in it is not saved, and a folded Rule says what it holds: "only rs, ua | except safari" |
   | `flatten` | on a nested struct only: `flatten:true` makes its fields the ones of the struct around it, one level less (a Feature does it for its targeting) |
   | `key` | the key segment instead of the json/yaml name |
   | `precision` | digits shown after the point of a float (0 to 10): `precision:2` draws `0.20` and `1.00`, so the number never changes width. Default: as many as the step has |
@@ -109,7 +132,7 @@ convention used by the demo (and what tuneboard will suggest for a new source).
   nothing was found), and such an id is not checked against `Get`: for a chat the source does not list yet. `min`, `max`,
   `enum` and `precision` do not go with `source`. `tunables.StaticSource(items)` makes a source of a fixed list, and
   `tunables.CombineSources(a, b)` one of several (what a program adds to a list that a package has). A `Set(key, nil)`
-  or `Reset` makes a `*T` nobody. The demo picks users of a public test API (`go run ./demo`, page People).
+  or `Reset` makes a `*T` nobody. The demo picks users of a public test API (`go run ./demo/embedded`, page People).
 - `Get()` returns an immutable snapshot. `Set(key, value)` / `Reset(key)` do what the UI does.
 
 ## Features and targeting
@@ -187,6 +210,18 @@ a module of its own, `github.com/nikulex/gotunables/httptargeting`, so that this
 database file and the ISO lists are two more modules beside it, `httptargeting/geo/mmdb` and `httptargeting/geo/iso`). Its
 `Info` and `Targeting` work with `Feature` and `Matcher` as any you declare yourself, and are embedded into your own to extend them.
 
+## A page hosted for the apps
+
+[tuneboard](https://github.com/nikulex/tuneboard) is given only addresses and one token for all of them,
+`TUNEBOARD_TOKEN`: give every app the same, `tunables.WithToken(os.Getenv("TUNEBOARD_TOKEN"))`.
+
+The page is one file (`ui.HTML`) that talks to the API with relative addresses, so another server can serve it for an
+app that has only `t.API()`, as `hub` and [tuneboard](https://github.com/nikulex/tuneboard) do. Such a server may
+replace the `null` in `<script type="application/json" id="host-data">` with what it adds to the page: `home`
+(`{title, href}`: a way back, before the name) and `history` (an address with `{key}`: a link at every setting, group and
+feature). Only addresses of the same site are followed. The writes of one
+Save carry the same `Tunables-Save` header, so that such a server can put them together in its log.
+
 ## Public settings (for a front end)
 
 A setting is private unless its tag says `public` (`tune:"public"`, or `public:true`): on a field, or on a struct, for everything in it
@@ -225,13 +260,16 @@ type Store interface {
 - **`store/`**: more stores, each a **separate module** (its driver is its own dependency; the main module has none).
   Add the one you use:
 
-  | store | instant sync | |
+  | store | several instances | |
   |---|---|---|
-  | `tunables.WithFile` (main module) | no | one JSON file, written atomically |
+  | `tunables.WithFile` (main module) | no | one JSON file, written atomically; for one instance |
   | [`store/pg`](store/pg) | yes, `LISTEN/NOTIFY` | Postgres, own schema `tunables` |
+  | [`peers`](peers) (main module) | yes, over their APIs | no database: each instance holds the settings and sends the changes to the others |
 
-  A store is `Load`/`Save` on the struct; if it also implements `Watcher` (`Watch(onChange) (stop, err)`) the
-  instances follow each other at once, and if its `Watch` cannot start, `New` fails rather than running unsynced.
+  A store is `Load`/`Save` on the struct. For several instances it implements more: `Watcher`
+  (`Watch(onChange) (stop, err)`) makes them follow each other at once (if `Watch` cannot start, `New` fails
+  rather than running unsynced), and `Updater` (`Update(dst, change)`: load, change and save in one step) keeps
+  changes made at the same time from undoing each other. A store of your own for a shared place needs both.
 
   ```go
   // go get github.com/nikulex/gotunables/store/pg
@@ -241,8 +279,52 @@ type Store interface {
   ```
 
   `store/pg` keeps one JSONB row per app (`tunables.settings`), creates the schema on first use (the role needs
-  `CREATE`, or run `pg.Schema` yourself), sends `NOTIFY` in the same transaction as the write and reconnects
+  `CREATE`, or run `pg.Schema` yourself), changes it in a transaction under a lock, sends `NOTIFY` in that transaction and reconnects
   its listener on its own. Instances of one app must share the name given to `pg.New`.
+
+### Without a database: `peers`
+
+```go
+store := peers.New(peers.DNS("http://shop-headless:9090/"), // who else runs
+    peers.WithToken(token),             // the same as tunables.WithToken
+    peers.WithFile("tunables.json"))    // optional: survives a restart of all instances
+t, err := tunables.New(Config{}, tunables.WithStore(store), tunables.WithToken(token))
+defer t.Close()
+go http.ListenAndServe(":9090", t.Handler()) // the others reach this one here: a private network
+```
+
+A `Discovery` returns the base URLs of the handlers of the instances: `peers.DNS` (a name that resolves to each of
+them), `peers.Static`, `consul.Discovery` (`peers/consul`: the healthy instances of a service),
+`kubernetes.Discovery` (`peers/kubernetes`: the ready endpoints of a Service, by its EndpointSlices) or a
+`peers.DiscoveryFunc` that asks etcd or anything else. A change is sent to all of
+them at once (`POST /sync`, part of `t.Handler()`, behind the same token); each setting carries the time it was set and
+the later one stays; everything is also exchanged every 10s (`WithInterval`) and at the start, so an instance that was
+away catches up. The API answers before the others have the change, and the groups of a feature are one setting. With a
+database that every instance uses, prefer a store on it.
+
+`internal/cluster` runs several instances with their APIs and checks that every one of them follows; both `peers` and
+`store/pg` (with `TUNABLES_PG_DSN`) pass the same scenarios.
+
+## One page for many instances: `hub`
+
+Mounting `t.Handler()` in every instance costs nothing until it is asked: it opens no port, and the page is one file
+in the binary. When there are many instances or apps, the page can live on a server of its own instead:
+
+```go
+// in the app: the API only, on a private network
+mux.Handle("/tunables/", http.StripPrefix("/tunables", t.API()))
+
+// on the other server
+h, err := hub.New([]hub.App{{Name: "shop", Instances: peers.DNS("http://shop-headless:9090/tunables"), Token: appToken}},
+    hub.WithToken(peopleToken))
+http.ListenAndServe("127.0.0.1:6767", h) // the page of the app is at /shop/
+```
+
+or with no code, `go run github.com/nikulex/gotunables/cmd/tunables-hub -config hub.json` (see
+[the command](cmd/tunables-hub/main.go)). The hub holds no settings and needs nothing of the types of the apps: the
+apps keep the values, check the changes and answer the data sources; the hub finds an instance, keeps to it while it
+answers, and passes the requests of the page on. The instances still need a store that keeps them in step (`store/pg`
+or `peers`).
 
 ## HTTP API (protocol 1)
 
@@ -255,6 +337,7 @@ type Store interface {
 | `GET /sources/{name}/search?q=&limit=&offset=` | the entries of a data source that match: `{"items": [{id, name, image}], "more": bool}`; `limit` 1 to 50, default 20; the page reads further ones as the list is scrolled. A source that is read by a token answers also with `"next"` (the token to send back as `after=` instead of `offset=`, at most 1000 characters) |
 | `GET /sources/{name}/items?id=&id=` | the entries of these ids (up to 100), the ones that exist: `{"items": [...]}` |
 | `DELETE /values/{key}` | back to the default |
+| `POST /sync` | only with a store that is a `Syncer` (`peers`): what the instances send each other |
 
 Types on the wire: `bool`, `string`, `enum`, `int`, `float`, `duration` (a string like `"500ms"`).
 `modified` means "differs from the default".

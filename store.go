@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 )
@@ -31,6 +32,21 @@ type Watcher interface {
 	// after a lost connection is restored (a change may have been missed). Do not call onChange before Watch
 	// returns. stop ends the watching and waits for it.
 	Watch(onChange func()) (stop func(), err error)
+}
+
+// Updater is an optional extension of Store for processes that change the settings at the same time. Without it a
+// change saves the whole struct as the process knows it, and undoes what another one saved a moment before.
+type Updater interface {
+	// Update changes what is saved in one step: it loads it onto dst (as Load does), calls change, which edits
+	// dst, and saves dst, with no change by anybody else in between. When change fails nothing is saved, and its
+	// error is returned.
+	Update(dst any, change func() error) error
+}
+
+// Syncer is an optional extension of Store that the other processes reach over the API of this one: Handler
+// serves ServeSync at POST /sync, behind the same token as the rest. See the peers package.
+type Syncer interface {
+	ServeSync(w http.ResponseWriter, r *http.Request)
 }
 
 // File returns a Store that keeps the struct in a JSON file, written atomically. Durations are saved by

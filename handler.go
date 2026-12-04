@@ -14,7 +14,6 @@ import (
 	"github.com/nikulex/gotunables/internal/page"
 )
 
-// protocol is the version of the source API (/meta, /schema, /values) that tuneboard speaks.
 const protocol = 1
 
 // Handler serves the source API and, when it is given one (WithPage), the settings page:
@@ -53,9 +52,9 @@ type fieldDTO struct {
 	Key       string   `json:"key"`
 	Name      string   `json:"name,omitempty"`
 	Type      string   `json:"type"`
-	Item      string   `json:"item,omitempty"` // a list or a set: the type of an item; enum, min, max and precision are the item's
+	Item      string   `json:"item,omitempty"`
 	UI        string   `json:"ui"`
-	Precision *int     `json:"precision,omitempty"` // digits after the point to show for a float
+	Precision *int     `json:"precision,omitempty"`
 	Desc      string   `json:"desc,omitempty"`
 	Default   any      `json:"default"`
 	Value     any      `json:"value"`
@@ -63,12 +62,12 @@ type fieldDTO struct {
 	Enum      []string `json:"enum,omitempty"`
 	Min       any      `json:"min,omitempty"`
 	Max       any      `json:"max,omitempty"`
-	MinLen    *int     `json:"minlen,omitempty"` // a list or a set: how many items
+	MinLen    *int     `json:"minlen,omitempty"`
 	MaxLen    *int     `json:"maxlen,omitempty"`
-	Source    string   `json:"source,omitempty"`   // the entries are picked from this data source (GET /sources/{source}/search and /items)
-	Custom    bool     `json:"custom,omitempty"`   // an id that is not in the source may be added by hand
-	Optional  bool     `json:"optional,omitempty"` // one entry or none: the value may be null
-	Rev       string   `json:"rev,omitempty"`      // of the value: a write may name it, see revOf
+	Source    string   `json:"source,omitempty"`
+	Custom    bool     `json:"custom,omitempty"`
+	Optional  bool     `json:"optional,omitempty"`
+	Rev       string   `json:"rev,omitempty"`
 }
 
 func (c *core) api() *http.ServeMux {
@@ -95,8 +94,6 @@ func (c *core) serveUI(w http.ResponseWriter, _ *http.Request) {
 	}
 }
 
-// The four places of the page that the server fills in; the page works without them (the script then
-// loads everything), but with them it shows the real settings on first paint.
 const (
 	htmlTitle = `<title>tunables</title>`
 	htmlName  = `<span class="bar-title" id="name">tunables</span>`
@@ -105,15 +102,13 @@ const (
 	htmlBoot  = `<script type="application/json" id="boot">null</script>`
 )
 
-// page returns the UI with the name, the description and the current values already in it, so the first paint
-// needs no request. With a token the page is served bare: it is public, the values are not.
 func (c *core) page() []byte {
 	if c.opts.token != "" {
 		return c.opts.page
 	}
 	s := c.state.Load()
 	tag := fmt.Sprintf(`"%s-%d"`, c.nonce, s.version)
-	boot, err := json.Marshal(map[string]any{"meta": c.metaPayload(), "schema": c.schemaPayload(), "items": c.itemsPayload(s), "tag": tag}) // escapes < > &
+	boot, err := json.Marshal(map[string]any{"meta": c.metaPayload(), "schema": c.schemaPayload(), "items": c.itemsPayload(s), "tag": tag})
 	if err != nil {
 		c.opts.log.Warn("tunables: preload the page", "error", err)
 		return c.opts.page
@@ -128,7 +123,6 @@ func (c *core) page() []byte {
 	).Replace(string(c.opts.page)))
 }
 
-// guard checks the bearer token and, for writes, the Origin.
 func (c *core) guard(write bool, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if status, reason := guard.Check(r, c.opts.token, write); status != 0 {
@@ -168,8 +162,6 @@ func (c *core) handleMeta(w http.ResponseWriter, _ *http.Request) {
 	c.writeJSON(w, http.StatusOK, c.metaPayload())
 }
 
-// handleSchema answers 304 to a page that has the latest settings (If-None-Match: the tag it was given), which is what it
-// asks every few seconds: nothing is built and nothing is sent when nothing changed.
 func (c *core) handleSchema(w http.ResponseWriter, r *http.Request) {
 	tag := fmt.Sprintf(`"%s-%d"`, c.nonce, c.state.Load().version)
 	w.Header().Set("ETag", tag)
@@ -213,7 +205,7 @@ func (c *core) respondChange(w http.ResponseWriter, key string, err error) {
 		msg := err.Error()
 		var ve *valueError
 		if errors.As(err, &ve) {
-			msg = ve.reason // "500 is above the maximum 100": the key is already on screen
+			msg = ve.reason
 		}
 		c.writeError(w, http.StatusBadRequest, msg)
 	case err != nil:
@@ -229,17 +221,13 @@ func (c *core) respondChange(w http.ResponseWriter, key string, err error) {
 }
 
 type groupDTO struct {
-	Key  string `json:"key"`
-	Name string `json:"name,omitempty"`
-	Desc string `json:"desc,omitempty"`
-	Rule bool   `json:"rule,omitempty"` // a Rule of a Feature's targeting: its two sets go side by side
-	// Collapsed: the page shows the group folded until someone opens it (what they chose is remembered by their browser)
-	Collapsed bool `json:"collapsed,omitempty"`
-	// Feature: a Feature. The page adds its rules from a list (only those that hold something are shown), and hides them while
-	// it is off.
-	Feature bool `json:"feature,omitempty"`
-	// Section: the heading of the list a rule is added from that it is under (rules with none come first)
-	Section string `json:"section,omitempty"`
+	Key       string `json:"key"`
+	Name      string `json:"name,omitempty"`
+	Desc      string `json:"desc,omitempty"`
+	Rule      bool   `json:"rule,omitempty"`
+	Collapsed bool   `json:"collapsed,omitempty"`
+	Feature   bool   `json:"feature,omitempty"`
+	Section   string `json:"section,omitempty"`
 }
 
 func (c *core) dto(f *field, s *snapshot) fieldDTO {
@@ -248,9 +236,8 @@ func (c *core) dto(f *field, s *snapshot) fieldDTO {
 	return d
 }
 
-// dtoOf is a field on the wire, with the value it has.
 func (c *core) dtoOf(f *field, cur any) fieldDTO {
-	item := f // the field that holds the enum and the bounds: the item of a list or a set
+	item := f
 	d := fieldDTO{MinLen: f.minLen, MaxLen: f.maxLen, Source: f.source, Custom: f.custom, Optional: f.ptr}
 	if f.collection() {
 		item = f.elem
@@ -275,7 +262,6 @@ func (c *core) writeError(w http.ResponseWriter, status int, msg string) {
 	c.writeJSON(w, status, map[string]string{"error": msg})
 }
 
-// handleSourceSearch asks a data source for the entries that match what was typed.
 func (c *core) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 	src, ok := c.sources[r.PathValue("name")]
 	if !ok {
@@ -299,7 +285,7 @@ func (c *core) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sourceTimeout)
 	defer cancel()
-	if src.searchToken != nil { // read by a token: the page says where the next one is
+	if src.searchToken != nil {
 		token := r.URL.Query().Get("after")
 		if len([]rune(token)) > sourceMaxToken {
 			c.writeError(w, http.StatusBadRequest, "the token is too long")
@@ -311,14 +297,13 @@ func (c *core) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 			c.writeError(w, http.StatusBadGateway, "the source did not answer")
 			return
 		}
-		if len([]rune(next)) > sourceMaxToken { // a token the page could not send back
+		if len([]rune(next)) > sourceMaxToken {
 			c.opts.log.Error("tunables: source token is too long", "source", src.name)
 			next = ""
 		}
 		c.writeJSON(w, http.StatusOK, map[string]any{"items": cut(items, limit), "more": next != "", "next": next})
 		return
 	}
-	// one more than the page: that is how it is known whether there is a next one
 	items, err := src.search(ctx, q, limit+1, offset)
 	if err != nil {
 		c.opts.log.Error("tunables: source search failed", "source", src.name, "error", err)
@@ -329,7 +314,6 @@ func (c *core) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 	c.writeJSON(w, http.StatusOK, map[string]any{"items": cut(items, limit), "more": more})
 }
 
-// handleSourceItems finds the entries of the ids a setting holds, to show them by name and picture.
 func (c *core) handleSourceItems(w http.ResponseWriter, r *http.Request) {
 	src, ok := c.sources[r.PathValue("name")]
 	if !ok {
@@ -365,7 +349,6 @@ func (c *core) handleSourceItems(w http.ResponseWriter, r *http.Request) {
 	c.writeJSON(w, http.StatusOK, map[string]any{"items": cut(items, len(ids))})
 }
 
-// cut keeps at most n entries of what a data source returned (never nil: the page reads an array).
 func cut(items []sourceItem, n int) []sourceItem {
 	if items == nil {
 		return []sourceItem{}

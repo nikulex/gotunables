@@ -53,7 +53,6 @@ func TestTheSourcesFindByNameAndId(t *testing.T) {
 	}
 }
 
-// a program adds a country the list does not have, and the rules take both
 func TestTheListCanBeAddedTo(t *testing.T) {
 	mine := tunables.StaticSource([]tunables.Item[string]{{ID: "ws", Name: "Wonderland"}})
 	both := tunables.CombineSources(Countries(), mine)

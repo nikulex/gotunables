@@ -7,11 +7,8 @@ import (
 	"testing"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
-
-// Runs against a real Postgres: TUNABLES_PG_DSN=postgres://user@127.0.0.1:5432/db go test ./...
-// Skipped without it. It creates the tunables schema in that database and removes only its own rows.
 
 type cfg struct {
 	A      int `json:"a"`
@@ -78,13 +75,13 @@ func TestSaveLoadRoundTripAndUpsert(t *testing.T) {
 	if err := s.Save(&c); err != nil {
 		t.Fatal(err)
 	}
-	c.A = 43 // upsert: the same row is replaced
+	c.A = 43
 	if err := s.Save(&c); err != nil {
 		t.Fatal(err)
 	}
 
 	got := defaults()
-	if err := New(db, name).Load(&got); err != nil { // a fresh Store, as after a restart
+	if err := New(db, name).Load(&got); err != nil {
 		t.Fatal(err)
 	}
 	if got.A != 43 || got.Nested.B != "hello" {
@@ -104,7 +101,7 @@ func TestMissingFieldsKeepDefaults(t *testing.T) {
 	db := open(t)
 	name := uniqueName(t, db)
 	s := New(db, name)
-	if err := s.Load(new(cfg)); err != nil { // makes sure the table exists
+	if err := s.Load(new(cfg)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO tunables.settings (name, value) VALUES ($1, '{"a": 9}')`, name); err != nil {
@@ -152,7 +149,7 @@ func TestWatchNotifiesOtherInstancesOnly(t *testing.T) {
 	db := open(t)
 	name := uniqueName(t, db)
 	a, b := New(db, name), New(db, name)
-	other := New(db, uniqueName(t, db)) // another app
+	other := New(db, uniqueName(t, db))
 
 	got := make(chan struct{}, 8)
 	stop, err := b.Watch(func() { got <- struct{}{} })
@@ -201,7 +198,6 @@ func TestWatchStopReleasesTheConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop()
-	// The listening connection must have been dropped, not returned to the pool still LISTENing.
 	if open := db.Stats().OpenConnections; open != db.Stats().Idle+db.Stats().InUse {
 		t.Errorf("inconsistent pool: %+v", db.Stats())
 	}

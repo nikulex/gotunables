@@ -27,7 +27,6 @@ import (
 	"github.com/nikulex/gotunables/internal/kv"
 )
 
-// where a pod finds what it asks the API with
 const account = "/var/run/secrets/kubernetes.io/serviceaccount"
 
 // Store implements tunables.Store, tunables.Watcher and tunables.Updater.
@@ -74,7 +73,7 @@ type backend struct {
 	name string
 
 	mu     sync.Mutex
-	inside *http.Client // trusts the certificate of the cluster; made once
+	inside *http.Client
 }
 
 type configMap struct {
@@ -89,7 +88,6 @@ type metadata struct {
 	ResourceVersion string `json:"resourceVersion,omitempty"`
 }
 
-// open sends a request about the ConfigMaps of the namespace; suffix is what follows ".../configmaps".
 func (b *backend) open(ctx context.Context, method, suffix, contentType string, body []byte) (*http.Response, error) {
 	api, token, client := b.api, b.token, b.client
 	if api == "" {
@@ -163,7 +161,6 @@ func (b *backend) Get(ctx context.Context) ([]byte, string, error) {
 	return data, m.Metadata.ResourceVersion, nil
 }
 
-// Put makes the ConfigMap, or patches the one entry of it; either fails if somebody else was first.
 func (b *backend) Put(ctx context.Context, data []byte, version string) error {
 	m := configMap{Metadata: metadata{ResourceVersion: version}, Data: map[string]string{b.key: string(data)}}
 	method, suffix, contentType := http.MethodPatch, "/"+url.PathEscape(b.name), "application/merge-patch+json"
@@ -186,13 +183,12 @@ func (b *backend) Put(ctx context.Context, data []byte, version string) error {
 		return kv.ErrChanged
 	case http.StatusNotFound:
 		if version != "" {
-			return kv.ErrChanged // deleted meanwhile
+			return kv.ErrChanged
 		}
 	}
 	return failure(status, answer)
 }
 
-// Listen follows the watch of the ConfigMap; the API ends one now and then, and the next one starts.
 func (b *backend) Listen(ctx context.Context, ready, changed func()) error {
 	for {
 		if err := b.watch(ctx, ready, changed); err != nil {
@@ -245,7 +241,7 @@ func (b *backend) cluster() (api, token string, client *http.Client, err error) 
 	if host == "" || port == "" {
 		return "", "", nil, errors.New("not in a Kubernetes cluster: see WithAPI")
 	}
-	secret, err := read("token") // read every time: it is replaced now and then
+	secret, err := read("token")
 	if err != nil {
 		return "", "", nil, err
 	}

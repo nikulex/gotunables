@@ -1,5 +1,3 @@
-// Package cluster is a test bed: instances of one app, each with its own Tunables and API on its own address, which are
-// started and stopped, changed over the API of one and checked in all of them.
 package cluster
 
 import (
@@ -19,18 +17,14 @@ import (
 )
 
 const (
-	// Token is the one the API of every instance asks for.
 	Token = "cluster-token"
-	// wait is how long a change may take to reach every instance.
-	wait = 5 * time.Second
+	wait  = 5 * time.Second
 )
 
-// Targeting is whom the feature of the test app is on for.
 type Targeting struct {
 	User tunables.Rule[uint] `json:"user"`
 }
 
-// Config is the settings of the test app.
 type Config struct {
 	Title    string                      `json:"title" tune:"default:shop"`
 	Limit    int                         `json:"limit" tune:"default:10; min:0; max:1000"`
@@ -40,16 +34,14 @@ type Config struct {
 	Checkout tunables.Feature[Targeting] `json:"checkout"`
 }
 
-// Instance is one running copy of the app.
 type Instance struct {
 	Name string
-	URL  string // of the API of its settings
+	URL  string
 	Live *tunables.Tunables[Config]
 
 	server *httptest.Server
 }
 
-// Cluster is the instances that run, and where they are: what a service discovery would tell.
 type Cluster struct {
 	t     testing.TB
 	store func(c *Cluster, name, url string) tunables.Store
@@ -58,7 +50,6 @@ type Cluster struct {
 	running []*Instance
 }
 
-// New returns a cluster with nothing running. store makes the Store of an instance that is about to start.
 func New(t testing.TB, store func(c *Cluster, name, url string) tunables.Store) *Cluster {
 	c := &Cluster{t: t, store: store}
 	t.Cleanup(func() {
@@ -69,7 +60,6 @@ func New(t testing.TB, store func(c *Cluster, name, url string) tunables.Store) 
 	return c
 }
 
-// URLs is where the running instances are.
 func (c *Cluster) URLs() []string {
 	var out []string
 	for _, i := range c.Instances() {
@@ -78,17 +68,15 @@ func (c *Cluster) URLs() []string {
 	return out
 }
 
-// Instances is the running ones, in the order they started.
 func (c *Cluster) Instances() []*Instance {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.running)
 }
 
-// Boot starts one more instance under a name; the same name again is the same instance started anew.
 func (c *Cluster) Boot(name string) *Instance {
 	c.t.Helper()
-	server := httptest.NewUnstartedServer(nil) // the address is known before the app starts
+	server := httptest.NewUnstartedServer(nil)
 	url := "http://" + server.Listener.Addr().String()
 	live, err := tunables.New(Config{}, tunables.WithName("cluster"), tunables.WithToken(Token),
 		tunables.WithStore(c.store(c, name, url)))
@@ -105,7 +93,6 @@ func (c *Cluster) Boot(name string) *Instance {
 	return i
 }
 
-// Stop shuts an instance down.
 func (c *Cluster) Stop(i *Instance) {
 	c.mu.Lock()
 	c.running = slices.DeleteFunc(c.running, func(x *Instance) bool { return x == i })
@@ -114,7 +101,6 @@ func (c *Cluster) Stop(i *Instance) {
 	i.Live.Close()
 }
 
-// Put changes a setting through the API of one instance.
 func (c *Cluster) Put(i *Instance, key string, value any) {
 	c.t.Helper()
 	if err := c.change(i, http.MethodPut, key, map[string]any{"value": value}); err != nil {
@@ -122,12 +108,10 @@ func (c *Cluster) Put(i *Instance, key string, value any) {
 	}
 }
 
-// TryPut is Put for a goroutine that is not the one of the test.
 func (c *Cluster) TryPut(i *Instance, key string, value any) error {
 	return c.change(i, http.MethodPut, key, map[string]any{"value": value})
 }
 
-// Reset puts a setting back to its default through the API of one instance.
 func (c *Cluster) Reset(i *Instance, key string) {
 	c.t.Helper()
 	if err := c.change(i, http.MethodDelete, key, nil); err != nil {
@@ -172,7 +156,6 @@ func call(method, url string, body []byte) (out []byte, err error) {
 	return out, nil
 }
 
-// Value is a setting as the API of an instance tells it, as compact JSON. The groups of a feature are under their key.
 func (c *Cluster) Value(i *Instance, key string) (string, error) {
 	body, err := call(http.MethodGet, i.URL+"/schema", nil)
 	if err != nil {
@@ -207,7 +190,6 @@ func (c *Cluster) Value(i *Instance, key string) (string, error) {
 	return "", fmt.Errorf("no setting %q", key)
 }
 
-// Eventually waits until check is happy.
 func (c *Cluster) Eventually(check func() error) {
 	c.t.Helper()
 	deadline := time.Now().Add(wait)
@@ -223,7 +205,6 @@ func (c *Cluster) Eventually(check func() error) {
 	}
 }
 
-// Everywhere waits until the API of every running instance tells this value (JSON) of a setting.
 func (c *Cluster) Everywhere(key, want string) {
 	c.t.Helper()
 	c.Eventually(func() error {

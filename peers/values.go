@@ -9,7 +9,6 @@ import (
 	"strings"
 )
 
-// entry is the value of one setting, and when and where it was set: of two, the later one stays.
 type entry struct {
 	Value json.RawMessage `json:"value"`
 	At    int64           `json:"at"`
@@ -18,13 +17,10 @@ type entry struct {
 
 func (e entry) after(o entry) bool { return e.At > o.At || (e.At == o.At && e.Node > o.Node) }
 
-// entries are the settings that were ever changed, by their path in the JSON of the struct ("checkout/enabled").
 type entries map[string]entry
 
 var marshaler = reflect.TypeFor[json.Marshaler]()
 
-// walk calls fn for every setting in a struct: its fields, and those of the structs in it, by the names
-// encoding/json gives them.
 func walk(v reflect.Value, prefix string, fn func(path string, v reflect.Value) error) error {
 	t := v.Type()
 	for i := range t.NumField() {
@@ -36,7 +32,7 @@ func walk(v reflect.Value, prefix string, fn func(path string, v reflect.Value) 
 			continue
 		}
 		path := prefix
-		if name != "" || !sf.Anonymous || !inner { // an embedded struct with no name is part of the one around it
+		if name != "" || !sf.Anonymous || !inner {
 			if name == "" {
 				name = sf.Name
 			}
@@ -58,7 +54,6 @@ func walk(v reflect.Value, prefix string, fn func(path string, v reflect.Value) 
 	return nil
 }
 
-// settings is the struct a pointer is to.
 func settings(ptr any) (reflect.Value, error) {
 	v := reflect.ValueOf(ptr)
 	if v.Kind() != reflect.Pointer || v.Elem().Kind() != reflect.Struct {
@@ -67,7 +62,6 @@ func settings(ptr any) (reflect.Value, error) {
 	return v.Elem(), nil
 }
 
-// apply puts the entries onto dst, which holds the defaults.
 func (es entries) apply(dst any, log *slog.Logger) error {
 	v, err := settings(dst)
 	if err != nil {
@@ -78,8 +72,8 @@ func (es entries) apply(dst any, log *slog.Logger) error {
 		if !ok {
 			return nil
 		}
-		next := reflect.New(f.Type())                                     // onto nothing: a decoder would write into the lists of the default
-		if err := json.Unmarshal(e.Value, next.Interface()); err != nil { // another version of the app may hold another type
+		next := reflect.New(f.Type())
+		if err := json.Unmarshal(e.Value, next.Interface()); err != nil {
 			log.Warn("peers: a value does not fit the setting, using the default", "key", path, "error", err)
 			return nil
 		}
@@ -88,7 +82,6 @@ func (es entries) apply(dst any, log *slog.Logger) error {
 	})
 }
 
-// encode is every setting of the struct as JSON, by its path.
 func encode(src any) (map[string]json.RawMessage, error) {
 	v, err := settings(src)
 	if err != nil {

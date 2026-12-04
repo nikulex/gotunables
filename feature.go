@@ -44,10 +44,8 @@ func (r Rule[V]) MatchAny(values ...V) bool {
 
 func (Rule[V]) ruleElem() reflect.Type { return reflect.TypeFor[V]() }
 
-// The page draws a Rule as one card with its two sets side by side.
 func (Rule[V]) groupKind() groupKind { return kindRule }
 
-// ruleMarker is how the Rules of a targeting are found.
 type ruleMarker interface{ ruleElem() reflect.Type }
 
 // Group is one named targeting of a Feature: the Rules of a kind of request ("Serbia, mobile", "Beta testers"). The name is for
@@ -62,10 +60,8 @@ type Group[T any] struct {
 
 func (Group[T]) groupTargeting() reflect.Type { return reflect.TypeFor[T]() }
 
-// groupMarker is how the Groups of a Feature are found.
 type groupMarker interface{ groupTargeting() reflect.Type }
 
-// label is how a group is called in the metrics: its name, or its id when it has none.
 func (g *Group[T]) label() string {
 	if g.Name != "" {
 		return g.Name
@@ -94,7 +90,7 @@ type Feature[T any] struct {
 	Enabled bool       `json:"enabled" tune:"name:Enabled"`
 	Groups  []Group[T] `json:"groups"`
 
-	meta *featureMeta // set by the Tunables the feature is in: where the checks are reported
+	meta *featureMeta
 }
 
 // Check is what an observer is told of a call of IsEnabled.
@@ -104,13 +100,11 @@ type Check struct {
 	Enabled bool   // the answer
 }
 
-// featureMeta is what a Feature of a Tunables knows of it.
 type featureMeta struct {
 	key     string
 	observe func(Check)
 }
 
-// name is what the feature is called by a share of traffic: its key, or nothing when it is not in a Tunables.
 func (f *Feature[T]) name() string {
 	if f.meta == nil {
 		return ""
@@ -156,7 +150,6 @@ func (f *Feature[T]) Targets(info any) bool {
 	return ok
 }
 
-// find is the first group the info is in (nil, true: there are no groups; nil, false: it is in none).
 func (f *Feature[T]) find(info any) (*Group[T], bool) {
 	if len(f.Groups) == 0 {
 		return nil, true
@@ -168,13 +161,13 @@ func (f *Feature[T]) find(info any) (*Group[T], bool) {
 	var ip unsafe.Pointer
 	var it reflect.Type
 	switch {
-	case !iv.IsValid() || (iv.Kind() == reflect.Pointer && iv.IsNil()): // nothing is known
+	case !iv.IsValid() || (iv.Kind() == reflect.Pointer && iv.IsNil()):
 		info = nil
 	case iv.Kind() == reflect.Pointer && iv.Elem().Kind() == reflect.Struct:
 		it, ip = iv.Type().Elem(), iv.UnsafePointer()
 	case iv.Kind() == reflect.Struct:
 		it = iv.Type()
-		cp := reflect.New(it) // the checks go by the address of the struct
+		cp := reflect.New(it)
 		cp.Elem().Set(iv)
 		ip = cp.UnsafePointer()
 	default:
@@ -208,7 +201,6 @@ func (f *Feature[T]) find(info any) (*Group[T], bool) {
 	return nil, false
 }
 
-// The page adds the groups of a Feature, and the rules of a group from a list, and folds them away while it is off.
 func (Feature[T]) groupKind() groupKind { return kindFeature }
 
 // CheckInfo tells whether the info type I and the targeting T go together, both ways: every Rule of T has a field of the
@@ -241,7 +233,7 @@ func CheckInfo[T, I any]() error {
 		ruleNames[r.name] = true
 		f, ok := infoFields[r.name]
 		sf := f.field
-		if !ok { // a field the info has but that is not for targeting does not answer a Rule either
+		if !ok {
 			if _, own := it.FieldByName(r.name); !own {
 				problems = append(problems, fmt.Sprintf("%s has no field %s (%s) for the Rule", it, r.name, r.elem))
 			} else {
@@ -269,14 +261,11 @@ func CheckInfo[T, I any]() error {
 	return nil
 }
 
-// infoField is a field of an info struct that is for targeting, with the way to it from the info itself.
 type infoField struct {
 	field reflect.StructField
-	index []int // from the info struct, through the embedded ones
+	index []int
 }
 
-// infoFieldsOf are the exported fields of an info struct that are for targeting (not tagged `target:"-"`), by name; the
-// fields of embedded structs are its own.
 func infoFieldsOf(t reflect.Type) map[string]infoField {
 	out := map[string]infoField{}
 	var walk func(t reflect.Type, path []int)
@@ -289,7 +278,7 @@ func infoFieldsOf(t reflect.Type) map[string]infoField {
 				for et.Kind() == reflect.Pointer {
 					et = et.Elem()
 				}
-				if et.Kind() == reflect.Struct { // its fields are the info's, whether the embedded type is exported or not
+				if et.Kind() == reflect.Struct {
 					walk(et, idx)
 					continue
 				}
@@ -297,7 +286,7 @@ func infoFieldsOf(t reflect.Type) map[string]infoField {
 			if !sf.IsExported() || sf.Tag.Get("target") == "-" {
 				continue
 			}
-			if _, ok := out[sf.Name]; !ok { // the field of the outer struct hides the one of the embedded, as in Go
+			if _, ok := out[sf.Name]; !ok {
 				out[sf.Name] = infoField{field: sf, index: idx}
 			}
 		}
@@ -306,16 +295,14 @@ func infoFieldsOf(t reflect.Type) map[string]infoField {
 	return out
 }
 
-// rulePlan is one Rule of a targeting: where it is, how its info is named and of what type its values are.
 type rulePlan struct {
 	index []int
 	name  string
 	elem  reflect.Type
 }
 
-var plans sync.Map // reflect.Type of a targeting -> []rulePlan
+var plans sync.Map
 
-// rulesOf finds the Rules of a targeting struct, in the structs inside it too (embedded or not).
 func rulesOf(t reflect.Type) []rulePlan {
 	if p, ok := plans.Load(t); ok {
 		return p.([]rulePlan)
@@ -343,7 +330,6 @@ func rulesOf(t reflect.Type) []rulePlan {
 	return out
 }
 
-// targets reports whether the info is in every Rule of the targeting value tv.
 func targets(tv reflect.Value, info any) bool {
 	iv := reflect.ValueOf(info)
 	for iv.IsValid() && (iv.Kind() == reflect.Pointer || iv.Kind() == reflect.Interface) {
@@ -357,10 +343,10 @@ func targets(tv reflect.Value, info any) bool {
 		rule := tv.FieldByIndex(r.index)
 		include, exclude := rule.Field(0), rule.Field(1)
 		if include.Len() == 0 && exclude.Len() == 0 {
-			continue // nothing asked
+			continue
 		}
 		values := infoValues(iv, r)
-		if len(values) == 0 { // not known
+		if len(values) == 0 {
 			if include.Len() > 0 {
 				return false
 			}
@@ -382,7 +368,6 @@ func targets(tv reflect.Value, info any) bool {
 	return true
 }
 
-// infoValues are the values the info has for a Rule (none when it has no such field or it holds nothing).
 func infoValues(iv reflect.Value, r rulePlan) []reflect.Value {
 	if !iv.IsValid() || iv.Kind() != reflect.Struct {
 		return nil
@@ -391,7 +376,7 @@ func infoValues(iv reflect.Value, r rulePlan) []reflect.Value {
 	if !ok || !sf.IsExported() {
 		return nil
 	}
-	fv, err := iv.FieldByIndexErr(sf.Index) // an embedded pointer that is nil has nothing
+	fv, err := iv.FieldByIndexErr(sf.Index)
 	if err != nil {
 		return nil
 	}
@@ -426,7 +411,7 @@ func infoValues(iv reflect.Value, r rulePlan) []reflect.Value {
 // cached), and costs a lookup and a copy of the info for each check.
 type Matcher[T, I any] struct {
 	rules []ruleEval
-	key   keyHash // nil: the info has no key
+	key   keyHash
 }
 
 // NewMatcher prepares the checks of the info type I against the targeting T. It fails for what CheckInfo finds, and for an
@@ -489,7 +474,6 @@ func (m *Matcher[T, I]) IsEnabled(f *Feature[T], info *I) bool {
 	return ok
 }
 
-// ruleEval is the check of one Rule: whether it lets in the info. Both are pointers to the structs they are in.
 type ruleEval func(targeting, info unsafe.Pointer) bool
 
 func runRules(rules []ruleEval, tp, ip unsafe.Pointer) bool {
@@ -501,16 +485,12 @@ func runRules(rules []ruleEval, tp, ip unsafe.Pointer) bool {
 	return true
 }
 
-// Ways a Rule reads its info.
 const (
-	readValue   = iota // the info has a value of the Rule's type
-	readSlice          // the info has a slice of them
-	readUnknown        // the info has nothing for the Rule: it is not known
+	readValue = iota
+	readSlice
+	readUnknown
 )
 
-// compileRules makes the check of every Rule of the targeting type tt against the info type it. Strict: a Rule that the info
-// has nothing for is a mistake. Not strict: it is unknown, as it is for Feature.IsEnabled; ok is false when a path to a field goes
-// behind an embedded pointer, which an offset cannot follow (then the info is read by reflection).
 func compileRules(tt, it reflect.Type, strict bool) (rules []ruleEval, ok bool, err error) {
 	infoFields := infoFieldsOf(it)
 	ok = true
@@ -548,7 +528,6 @@ func compileRules(tt, it reflect.Type, strict bool) (rules []ruleEval, ok bool, 
 	return rules, ok, nil
 }
 
-// offsetOf is where the field at the path is in the struct, in bytes. A struct behind a pointer on the way has no offset.
 func offsetOf(t reflect.Type, index []int) (uintptr, error) {
 	var off uintptr
 	for i, n := range index {
@@ -562,18 +541,16 @@ func offsetOf(t reflect.Type, index []int) (uintptr, error) {
 	return off, nil
 }
 
-// plan is what is known of a targeting type and an info type once they have met: the checks of the Rules.
 type plan struct {
 	rules []ruleEval
 	key   keyHash
-	ok    bool // false: read the info by reflection
+	ok    bool
 }
 
 type planKey struct{ targeting, info reflect.Type }
 
-var plansOfPairs sync.Map // planKey -> *plan
+var plansOfPairs sync.Map
 
-// planOf is the plan of a targeting and an info type, made the first time and then looked up.
 func planOf(tt, it reflect.Type) *plan {
 	pair := planKey{tt, it}
 	if p, ok := plansOfPairs.Load(pair); ok {
@@ -586,8 +563,6 @@ func planOf(tt, it reflect.Type) *plan {
 	return p
 }
 
-// ruleCompiler is a Rule that makes its own check, for the type of its values: the check is Go code of that type, which is
-// why it has no reflection in it.
 type ruleCompiler interface {
 	compile(ruleOff, infoOff uintptr, mode int) ruleEval
 }
@@ -626,7 +601,7 @@ func (Rule[V]) compile(ruleOff, infoOff uintptr, mode int) ruleEval {
 				return true
 			}
 			v := *(*V)(unsafe.Add(ip, infoOff))
-			if v == zero { // not known: it is not in a list of those that are in, and not one that is out
+			if v == zero {
 				return len(r.Include) == 0
 			}
 			if _, out := r.Exclude[v]; out {
@@ -638,7 +613,7 @@ func (Rule[V]) compile(ruleOff, infoOff uintptr, mode int) ruleEval {
 			_, ok := r.Include[v]
 			return ok
 		}
-	default: // the info knows nothing of it
+	default:
 		return func(tp, _ unsafe.Pointer) bool {
 			r := (*Rule[V])(unsafe.Add(tp, ruleOff))
 			return len(r.Include) == 0

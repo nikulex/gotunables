@@ -60,7 +60,6 @@ var (
 	ErrChanged = errors.New("tunables: it was changed in the meantime")
 )
 
-// valueError is ErrInvalidValue with the key and the reason, so the API can show just the reason.
 type valueError struct{ key, reason string }
 
 func (e *valueError) Error() string {
@@ -108,8 +107,6 @@ func (t *Tunables[T]) Set(key string, value any) error {
 	return t.c.set(key, raw, "")
 }
 
-// wireValue turns a Go value into what the API takes: durations become strings ("1m30s"), also inside a list or a
-// Set, whose items go in an array.
 func wireValue(v reflect.Value) any {
 	if !v.IsValid() {
 		return nil
@@ -118,7 +115,7 @@ func wireValue(v reflect.Value) any {
 		return time.Duration(v.Int()).String()
 	}
 	switch v.Kind() {
-	case reflect.Pointer: // a setting of one entry or none
+	case reflect.Pointer:
 		if v.IsNil() {
 			return nil
 		}
@@ -163,7 +160,7 @@ type options struct {
 	log                      *slog.Logger
 	sources                  []*source
 	observer                 func(Check)
-	err                      error // the first mistake in an option (WithSource): New returns it
+	err                      error
 }
 
 // WithName sets the source name shown in the UI and in /meta (default: the executable name).
@@ -198,32 +195,30 @@ func WithObserver(fn func(Check)) Option { return func(o *options) { o.observer 
 // WithLogger sets the logger for warnings (default: slog.Default()).
 func WithLogger(l *slog.Logger) Option { return func(o *options) { o.log = l } }
 
-// core is the non-generic part: everything works on reflect values of *T.
 type core struct {
 	typ      reflect.Type
 	fields   []*field
 	groups   []*group
 	byKey    map[string]*field
-	defaults reflect.Value // *T holding the defaults
+	defaults reflect.Value
 	opts     options
 	sources  map[string]*source
 
-	features   []*featureRef        // the Features of the settings
-	groupSets  []*groupSet          // the Groups of each
-	groupByKey map[string]*groupSet // by the key of the list: "features.new_checkout.groups"
+	features   []*featureRef
+	groupSets  []*groupSet
+	groupByKey map[string]*groupSet
 
-	mu    sync.Mutex // serializes writes and reloads
+	mu    sync.Mutex
 	state atomic.Pointer[snapshot]
-	seq   atomic.Uint64 // the number of the snapshots published: what the page asks whether it has the latest by
-	nonce string        // tells this run of the program from another, so that the numbers of two runs are not mixed up
+	seq   atomic.Uint64
+	nonce string
 
-	stop      func() // ends the Store's Watch, if any
+	stop      func()
 	closeOnce sync.Once
 }
 
-// snapshot is immutable once published.
 type snapshot struct {
-	cfg     reflect.Value // *T
+	cfg     reflect.Value
 	version uint64
 }
 
@@ -250,11 +245,11 @@ func newCore(typ reflect.Type, initial reflect.Value, o options) (*core, error) 
 		}
 		c.sources[s.name] = s
 	}
-	leaves := slices.Clone(fields) // the fields of the settings, and the ones of the targeting of each group
+	leaves := slices.Clone(fields)
 	for _, gs := range c.groupSets {
 		leaves = append(leaves, gs.fields...)
 	}
-	for _, f := range leaves { // the sources that imported packages register (RegisterSource), unless the program registered its own under the name
+	for _, f := range leaves {
 		if src, ok := registeredSource(f.source); ok && c.sources[f.source] == nil {
 			c.sources[f.source] = src
 		}
@@ -267,9 +262,9 @@ func newCore(typ reflect.Type, initial reflect.Value, o options) (*core, error) 
 	for _, f := range fields {
 		c.byKey[f.key] = f
 	}
-	for _, gs := range c.groupSets { // the groups the program gave are checked, and get the ids they lack
+	for _, gs := range c.groupSets {
 		def := gs.clone(gs.def)
-		for i := 0; i < def.Len(); i++ { // the same ids every time the program starts
+		for i := 0; i < def.Len(); i++ {
 			if id := def.Index(i).Field(groupID); id.String() == "" {
 				id.SetString(fmt.Sprintf("default-%d", i+1))
 			}
@@ -284,14 +279,12 @@ func newCore(typ reflect.Type, initial reflect.Value, o options) (*core, error) 
 	c.defaults.Elem().Set(cfg.Elem())
 
 	if err := c.start(cfg); err != nil {
-		c.close() // outside the lock: stopping the watcher waits for its goroutine
+		c.close()
 		return nil, err
 	}
 	return c, nil
 }
 
-// start publishes the first snapshot. The watcher is started before the first load, so a change that lands
-// in between is not missed; its callbacks wait on c.mu until the snapshot exists.
 func (c *core) start(defaults reflect.Value) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -314,13 +307,11 @@ func (c *core) start(defaults reflect.Value) error {
 	return nil
 }
 
-// publish makes a config the current one.
 func (c *core) publish(cfg reflect.Value) {
 	c.bind(cfg)
 	c.state.Store(&snapshot{cfg: cfg, version: c.seq.Add(1)})
 }
 
-// loadStored builds a config from the defaults plus whatever the Store holds.
 func (c *core) loadStored() (reflect.Value, error) {
 	loaded := c.blank()
 	if err := c.opts.store.Load(loaded.Interface()); err != nil {
@@ -329,21 +320,18 @@ func (c *core) loadStored() (reflect.Value, error) {
 	return c.accept(loaded)
 }
 
-// blank is what a Store decodes onto: a copy that already holds the defaults, so fields missing from the saved data
-// keep them. It shares no list with the defaults (a decoder writes into the one it finds).
 func (c *core) blank() reflect.Value {
 	v := reflect.New(c.typ)
 	v.Elem().Set(c.defaults.Elem())
 	for _, f := range c.fields {
 		f.write(v.Elem().FieldByIndex(f.index), f.def)
 	}
-	for _, gs := range c.groupSets { // the stored groups are read onto nothing: a list that is not there keeps the default, one that is replaces it
+	for _, gs := range c.groupSets {
 		v.Elem().FieldByIndex(gs.index).SetZero()
 	}
 	return v
 }
 
-// accept makes a config of what a Store decoded. Invalid saved values fall back to the default.
 func (c *core) accept(loaded reflect.Value) (reflect.Value, error) {
 	cfg := reflect.New(c.typ)
 	cfg.Elem().Set(c.defaults.Elem())
@@ -358,7 +346,7 @@ func (c *core) accept(loaded reflect.Value) (reflect.Value, error) {
 	for _, gs := range c.groupSets {
 		stored := loaded.Elem().FieldByIndex(gs.index)
 		if stored.IsNil() {
-			continue // none saved: the default (it is in cfg already)
+			continue
 		}
 		groups := gs.clone(stored)
 		if err := gs.check(c, groups, false); err != nil {
@@ -369,8 +357,6 @@ func (c *core) accept(loaded reflect.Value) (reflect.Value, error) {
 	return cfg, nil
 }
 
-// reload re-reads the Store after a change made elsewhere. It holds the lock for the whole read-and-swap, so
-// it cannot overwrite a newer local change with older data.
 func (c *core) reload() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -390,7 +376,6 @@ func (c *core) close() {
 	})
 }
 
-// checkSource makes sure the data source of a field is registered and has the type of its ids.
 func (c *core) checkSource(f *field) error {
 	if f.source == "" {
 		return nil
@@ -417,7 +402,6 @@ func (c *core) lookup(key string) (*field, error) {
 	return f, nil
 }
 
-// set changes a setting; rev, when given, is the revision the change was made over.
 func (c *core) set(key string, raw json.RawMessage, rev string) error {
 	if gs, ok := c.groupByKey[key]; ok {
 		groups, err := gs.parse(c, raw)
@@ -451,7 +435,6 @@ func (c *core) reset(key string) error {
 	return c.commit(key, "", func(cfg reflect.Value) { f.write(cfg.Elem().FieldByIndex(f.index), f.def) })
 }
 
-// commit applies mutate to a copy, saves it, and only then publishes it, so a failed save changes nothing.
 func (c *core) commit(key, rev string, mutate func(cfg reflect.Value)) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -474,8 +457,6 @@ func (c *core) commit(key, rev string, mutate func(cfg reflect.Value)) error {
 	return nil
 }
 
-// update is commit on a Store that others change too: mutate is applied to what is saved now, not to what this
-// process knows. c.mu is held.
 func (c *core) update(u Updater, key, rev string, mutate func(cfg reflect.Value)) error {
 	loaded := c.blank()
 	var next, newer reflect.Value
@@ -496,7 +477,7 @@ func (c *core) update(u Updater, key, rev string, mutate func(cfg reflect.Value)
 		return err
 	})
 	if errors.Is(err, ErrChanged) {
-		if newer.IsValid() { // what another process saved, which this one may not know of yet: the next read has it
+		if newer.IsValid() {
 			c.publish(newer)
 		}
 		return ErrChanged

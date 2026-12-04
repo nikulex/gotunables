@@ -1,5 +1,3 @@
-// An app that does not host the settings page: it serves only their API (t.API()), the page is in tuneboard. How to run
-// it and to deploy tuneboard is in README.md.
 package main
 
 import (

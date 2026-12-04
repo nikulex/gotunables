@@ -39,8 +39,6 @@ func TestRuleMatches(t *testing.T) {
 	}
 }
 
-// a targeting and the info it is checked against: declared by the program, no more than a struct of Rules and a struct with a
-// field of the same name for each
 type siteInfo struct {
 	Country   string
 	Languages []string
@@ -58,8 +56,8 @@ type siteTargeting struct {
 }
 
 type moreInfo struct {
-	siteInfoBase // an embedded struct: its fields are the info's own
-	Provider     string
+	siteInfoBase
+	Provider string
 }
 
 type siteInfoBase struct {
@@ -75,7 +73,6 @@ type featureConfig struct {
 	} `json:"features"`
 }
 
-// one is the targeting of the only group of a feature (made when there is none yet): a test of the Rules of a feature
 func one[T any](f *Feature[T]) *T {
 	if len(f.Groups) == 0 {
 		f.Groups = append(f.Groups, Group[T]{ID: "g"})
@@ -127,7 +124,6 @@ func TestFeatureIsOnForWhoIsInTheTargeting(t *testing.T) {
 	if f.IsEnabled(info) || !f.Targets(siteInfo{Country: "rs", Languages: []string{"en"}, Groups: []string{"beta"}}) {
 		t.Error("the switch is only IsEnabled's")
 	}
-	// the info may be a pointer
 	f.Enabled = true
 	one(&f).Groups = Rule[string]{}
 	if !f.IsEnabled(&info) || f.IsEnabled((*siteInfo)(nil)) {
@@ -146,7 +142,6 @@ func TestFeatureInfoThatIsExtendedByEmbedding(t *testing.T) {
 	if !f.IsEnabled(moreInfo{siteInfoBase{Country: "rs"}, "google"}) || f.IsEnabled(moreInfo{siteInfoBase{Country: "us"}, "google"}) {
 		t.Error("the fields of an embedded struct are the info's")
 	}
-	// the info that cannot answer a Rule of Include does not meet it, but meets one that only keeps somebody out
 	if f.IsEnabled(siteInfoBase{Country: "rs"}) {
 		t.Error("a Rule of Include that the info cannot answer is not met")
 	}
@@ -218,7 +213,6 @@ func TestFeatureInTheSettings(t *testing.T) {
 	for _, f := range out.Fields {
 		keys = append(keys, f.Key)
 	}
-	// a feature is its switch: its targeting is the groups, a list of its own
 	if !slices.Equal(keys, []string{"features.checkout.enabled", "features.beta.enabled"}) {
 		t.Errorf("keys %v", keys)
 	}
@@ -232,7 +226,6 @@ func TestFeatureInTheSettings(t *testing.T) {
 	if set.Max != maxGroups || len(set.Items) != 0 {
 		t.Errorf("the groups there are: %+v", set)
 	}
-	// what a group is made of: the rules, right in it (no "targeting" level), as the fields of the settings are
 	by := map[string]fieldDTO{}
 	for _, f := range set.Fields {
 		by[f.Key] = f
@@ -246,7 +239,6 @@ func TestFeatureInTheSettings(t *testing.T) {
 	if f := by["country.exclude"]; f.Name != "Except" {
 		t.Errorf("exclude %+v", f)
 	}
-	// the options of a rule's tag are of both its sets
 	for _, k := range []string{"provider.include", "provider.exclude"} {
 		if f := by[k]; !slices.Equal(f.Enum, []string{"google", "telegram", "email"}) || f.Item != "enum" {
 			t.Errorf("%s %+v", k, f)
@@ -284,7 +276,6 @@ func TestFeatureInTheSettings(t *testing.T) {
 		t.Errorf("rule %+v", g)
 	}
 
-	// changed through the API: the switch is a value, the groups are one, with their rules in them
 	if w := do(h, "PUT", "/values/features.checkout.enabled", `{"value":true}`, jsonCT); w.Code != 200 {
 		t.Fatalf("enabled: %d %s", w.Code, w.Body)
 	}
@@ -315,7 +306,6 @@ func TestFeatureInTheSettings(t *testing.T) {
 	if tn.Get().Features.Beta.Enabled {
 		t.Error("the other feature is as it was")
 	}
-	// the groups on the wire are what was set, by the keys of the fields
 	var after struct{ GroupSets []groupSetDTO }
 	if err := json.Unmarshal(do(h, "GET", "/schema", "", nil).Body.Bytes(), &after); err != nil {
 		t.Fatal(err)
@@ -324,7 +314,6 @@ func TestFeatureInTheSettings(t *testing.T) {
 	if len(items) != 1 || items[0].ID != "serbia" || items[0].Name != "Serbia" || !reflect.DeepEqual(items[0].Values["country.include"], []any{"rs", "ua"}) || !reflect.DeepEqual(items[0].Values["users.exclude"], []any{float64(5)}) {
 		t.Errorf("items %+v", items)
 	}
-	// and back: no group is for everybody
 	if err := tn.Reset("features.checkout.groups"); err != nil {
 		t.Fatal(err)
 	}
@@ -438,18 +427,16 @@ func TestStaticSourceSearchesRanksPagesAndFinds(t *testing.T) {
 		}
 		return out
 	}
-	// the id typed first, then the names that start with it (in the order of the list), then those that have it inside
 	got, _ := ds.Search(ctx, "se", 50, 0)
 	if !slices.Equal(ids(got), []string{"se", "rs", "sn", "sc"}) {
 		t.Errorf("ranking: %v", ids(got))
 	}
-	if got, _ = ds.Search(ctx, "r", 50, 0); !slices.Equal(ids(got), []string{"rs", "ru", "br", "pe", "sg"}) { // codes and names that start with it, then those that have it inside
+	if got, _ = ds.Search(ctx, "r", 50, 0); !slices.Equal(ids(got), []string{"rs", "ru", "br", "pe", "sg"}) {
 		t.Errorf("starts, then has inside: %v", ids(got))
 	}
 	if got, _ = ds.Search(ctx, "SERB", 10, 0); len(got) != 1 || got[0].ID != "rs" {
 		t.Errorf("by the name, whatever the case: %v", ids(got))
 	}
-	// all of it, page by page, without repeats
 	var all []Item[string]
 	for offset := 0; ; offset += 3 {
 		page, _ := ds.Search(ctx, "", 3, offset)
@@ -498,7 +485,6 @@ func TestASourceThatAPackageRegisters(t *testing.T) {
 	if w := do(h, "PUT", "/values/anyone", `{"value":"pluto"}`, jsonCT); w.Code != 200 {
 		t.Errorf("custom: %d %s", w.Code, w.Body)
 	}
-	// only what is referred to is there
 	plain, err := New(struct{ A bool }{})
 	if err != nil {
 		t.Fatal(err)
@@ -506,7 +492,6 @@ func TestASourceThatAPackageRegisters(t *testing.T) {
 	if w := do(plain.Handler(), "GET", "/sources/test-planets/search", "", nil); w.Code != 404 {
 		t.Errorf("not referred to: %d", w.Code)
 	}
-	// and one of the program's own under the same name wins
 	own, err := New(cfg{}, WithSource("test-planets", DataSource[string]{
 		Search: func(context.Context, string, int, int) ([]Item[string], error) {
 			return []Item[string]{{ID: "zeta", Name: "Zeta"}}, nil
@@ -519,7 +504,6 @@ func TestASourceThatAPackageRegisters(t *testing.T) {
 	if w := do(own.Handler(), "GET", "/sources/test-planets/search", "", nil); !strings.Contains(w.Body.String(), "Zeta") || strings.Contains(w.Body.String(), "Mars") {
 		t.Errorf("its own: %s", w.Body)
 	}
-	// a name that cannot be a path is a mistake of the package that registers it
 	func() {
 		defer func() {
 			if recover() == nil {
@@ -530,7 +514,6 @@ func TestASourceThatAPackageRegisters(t *testing.T) {
 	}()
 }
 
-// the info that has a field for everything of siteTargeting and something that is not for targeting
 type fullInfo struct {
 	Country   string
 	Languages []string
@@ -550,7 +533,7 @@ func TestCheckInfoBothWays(t *testing.T) {
 		Provider  string
 		UserID    uint
 		Groups    []string
-		Session   string // no Rule, not marked
+		Session   string
 		Ip        string
 	}
 	err := CheckInfo[siteTargeting, extra]()
@@ -567,7 +550,6 @@ func TestCheckInfoBothWays(t *testing.T) {
 	if err := CheckInfo[siteTargeting, hidden](); err == nil || !strings.Contains(err.Error(), "tagged target") {
 		t.Errorf("a field that is marked not for targeting has a Rule: %v", err)
 	}
-	// the embedded ones count as the info's own, whatever their type is called
 	type both struct {
 		siteInfoBase
 		Languages []string
@@ -578,7 +560,6 @@ func TestCheckInfoBothWays(t *testing.T) {
 	if err := CheckInfo[siteTargeting, both](); err != nil {
 		t.Errorf("an embedded struct: %v", err)
 	}
-	// the unexported fields are nobody's
 	type quiet struct {
 		fullInfo
 		note string
@@ -615,7 +596,7 @@ func TestMatcherSaysWhatOnSays(t *testing.T) {
 		f := Feature[siteTargeting]{Enabled: true, Groups: []Group[siteTargeting]{{ID: "g", Targeting: tg}}}
 		for j, info := range infos {
 			info := info
-			want := targets(reflect.ValueOf(tg), info) // the reflective one is the reference
+			want := targets(reflect.ValueOf(tg), info)
 			if got := m.Targets(&f, &info); got != want {
 				t.Errorf("rules %d, info %d: matcher %v, reflection %v", i, j, got, want)
 			}
@@ -654,7 +635,6 @@ func TestMatcherCostsNothingToUse(t *testing.T) {
 	if n := testing.AllocsPerRun(1000, func() { m.IsEnabled(&f, &info) }); n != 0 {
 		t.Errorf("a check of a Matcher allocates %v times", n)
 	}
-	// the one that finds its plan by itself: a lookup and, for a value, a copy of the info; the reflection is not done again
 	if n := testing.AllocsPerRun(1000, func() { f.IsEnabled(&info) }); n > 1 {
 		t.Errorf("a check through a pointer allocates %v times", n)
 	}
@@ -675,7 +655,6 @@ func TestMatcherRefusesWhatItCannotFollow(t *testing.T) {
 	if _, err := NewMatcher[siteTargeting, viaPointer](); err == nil || !strings.Contains(err.Error(), "embedded pointer") {
 		t.Errorf("an embedded pointer has no offset: %v", err)
 	}
-	// ...but Feature.IsEnabled still reads it (by reflection)
 	f := Feature[siteTargeting]{Enabled: true}
 	one(&f).Country.Include = NewSet("rs")
 	if !f.IsEnabled(viaPointer{base: &base{Country: "rs"}}) || f.IsEnabled(viaPointer{base: &base{Country: "us"}}) || f.IsEnabled(viaPointer{}) {
@@ -738,7 +717,6 @@ func TestCombinedSources(t *testing.T) {
 		}
 		return out
 	}
-	// the first source's entries first, then the other's, the same id once and from the first
 	var all []Item[string]
 	for offset := 0; ; offset += 4 {
 		page, err := ds.Search(ctx, "", 4, offset)
@@ -765,7 +743,6 @@ func TestCombinedSources(t *testing.T) {
 	if !slices.Equal(ids(found), []string{"rs", "xx"}) {
 		t.Errorf("get: %v", ids(found))
 	}
-	// a source that fails fails the search
 	bad := DataSource[string]{
 		Search: func(context.Context, string, int, int) ([]Item[string], error) { return nil, errors.New("down") },
 		Get:    func(context.Context, []string) ([]Item[string], error) { return nil, errors.New("down") },
@@ -773,7 +750,6 @@ func TestCombinedSources(t *testing.T) {
 	if _, err := CombineSources(StaticSource(testCountries), bad).Search(ctx, "zzz", 5, 0); err == nil {
 		t.Error("a list that is not whole is not shown")
 	}
-	// it works as a source of a setting: the entries of both can be chosen
 	tn, err := New(struct {
 		Where Set[string] `json:"where" tune:"source:both"`
 	}{}, WithSource("both", ds))

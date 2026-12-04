@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// a page with the places the Handler fills; the real one is a module of its own (webui), which this one does not need
 var testPage = []byte("<html><head>" + htmlTitle + "</head><body>" + htmlName + htmlHero + htmlDesc + htmlBoot + "</body></html>")
 
 func TestWithoutAPageThereIsOnlyTheAPI(t *testing.T) {
@@ -32,8 +31,8 @@ type sharedPart struct {
 
 type testConfig struct {
 	sharedPart
-	Plain   bool   `json:"plain"`
-	NoTag   string // key "notag"
+	Plain   bool `json:"plain"`
+	NoTag   string
 	Skipped string `json:"-"`
 	Hidden  int    `json:"hidden" tune:"-"`
 	Yamled  int    `yaml:"yamled"`
@@ -248,7 +247,6 @@ func TestSetValidatesAndSwapsSnapshot(t *testing.T) {
 
 func TestFileStoreSavesTheStruct(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "t.json")
-	// Only some fields are saved; an invalid one (color) must fall back, the missing ones keep their defaults.
 	if err := os.WriteFile(path, []byte(`{"group": {"max": 33, "color": "purple"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +312,6 @@ func TestFailedSaveChangesNothing(t *testing.T) {
 	}
 }
 
-// A custom Store sees plain *T values, whatever format it uses.
 type memStore struct{ saved *testConfig }
 
 func (m *memStore) Load(dst any) error {
@@ -455,19 +452,17 @@ func TestHandlerOriginAndToken(t *testing.T) {
 		t.Errorf("cross-origin write: %d", w.Code)
 	}
 	same := map[string]string{"Authorization": "Bearer s3cret", "Content-Type": "application/json", "Origin": "http://example.com"}
-	if w := do(h, "PUT", "/values/group.max", `{"value": 6}`, same); w.Code != 200 { // httptest uses Host example.com
+	if w := do(h, "PUT", "/values/group.max", `{"value": 6}`, same); w.Code != 200 {
 		t.Errorf("same-origin write: %d", w.Code)
 	}
 }
 
-// bus is an in-memory "database" shared by several Tunables, with the instant sync of a real Store.
 type bus struct {
 	mu       sync.Mutex
 	saved    *testConfig
 	watchers map[int]func()
 }
 
-// busStore is one instance's handle on the bus.
 type busStore struct {
 	b  *bus
 	id int
@@ -543,7 +538,7 @@ func TestInstantSyncBetweenInstances(t *testing.T) {
 	if two.Get().Group.Max != 10 {
 		t.Error("a closed instance must stop following")
 	}
-	two.Close() // idempotent
+	two.Close()
 }
 
 type noWatchStore struct{ busStore }
@@ -566,8 +561,8 @@ func TestPagePreloadsTheValues(t *testing.T) {
 	for _, want := range []string{
 		`<span class="bar-title" id="name">shop</span>`,
 		`<h1 class="hero-title" id="heroName">shop</h1>`,
-		`<p class="hero-desc" id="desc">the &lt;b&gt;shop&lt;/b&gt;</p>`, // escaped
-		`"key":"group.max"`, `"value":42`, // the current value is in the page
+		`<p class="hero-desc" id="desc">the &lt;b&gt;shop&lt;/b&gt;</p>`,
+		`"key":"group.max"`, `"value":42`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page must contain %s", want)
@@ -667,7 +662,6 @@ func TestUIComponents(t *testing.T) {
 	}
 }
 
-// Sibling groups must not add up: each one starts from the level of its parent.
 func TestSiblingGroupsDoNotAddUpDepth(t *testing.T) {
 	type leaf struct {
 		X int `json:"x"`

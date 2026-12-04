@@ -38,12 +38,10 @@ func TestAFeatureIsForWhoIsInAnyGroup(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
 	}
-	// a group with nothing in it is for everybody, so the feature is
 	f.Groups = append(f.Groups, Group[siteTargeting]{ID: "all"})
 	if !f.IsEnabled(siteInfo{Country: "us"}) {
 		t.Error("an empty group lets everybody in")
 	}
-	// off is off, whatever the groups
 	f.Enabled = false
 	if f.IsEnabled(siteInfo{Country: "rs"}) || !f.Targets(siteInfo{Country: "rs"}) {
 		t.Error("switched off: IsEnabled is false, Targets says who is in the groups")
@@ -69,7 +67,6 @@ func TestTheGroupsAreCheckedAndGetTheirIds(t *testing.T) {
 	if len(gs) != 2 || !groupIDPattern.MatchString(gs[0].ID) || gs[0].ID == gs[1].ID || gs[1].ID != "mine" {
 		t.Errorf("a group that has no id is given one: %+v", gs)
 	}
-	// 51 groups are too many; a name that is too long
 	many := make([]Group[siteTargeting], maxGroups+1)
 	if err := tn.Set("checkout.groups", many); err == nil || !strings.Contains(err.Error(), "at most") {
 		t.Errorf("too many: %v", err)
@@ -82,7 +79,6 @@ func TestTheGroupsAreCheckedAndGetTheirIds(t *testing.T) {
 	}
 }
 
-// a snapshot that was taken is not changed by a change that comes after it
 func TestTheGroupsOfASnapshotAreNotChanged(t *testing.T) {
 	tn, err := New(groupsConfig{}, usersFiveSource(), WithName("t"))
 	if err != nil {
@@ -112,14 +108,12 @@ func TestTheGroupsAreKeptAndLoaded(t *testing.T) {
 	if defaultID != "default-1" {
 		t.Fatalf("the group of the program has an id that is the same every time: %q", defaultID)
 	}
-	// nothing saved: the groups of the program
 	if gs := tn.Get().Checkout.Groups; len(gs) != 1 || gs[0].Name != "From the program" {
 		t.Errorf("defaults: %+v", gs)
 	}
 	if err := tn.Set("checkout.groups", []Group[siteTargeting]{{ID: "a", Name: "A"}, {ID: "b", Name: "B", Targeting: siteTargeting{Country: Rule[string]{Exclude: NewSet("ru")}}}}); err != nil {
 		t.Fatal(err)
 	}
-	// a new Tunables on the same file reads them back, in order, with their Rules
 	again, err := New(given, usersFiveSource(), WithFile(path))
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +122,6 @@ func TestTheGroupsAreKeptAndLoaded(t *testing.T) {
 	if len(gs) != 2 || gs[0].ID != "a" || gs[1].Name != "B" || !gs[1].Targeting.Country.Exclude.Has("ru") {
 		t.Errorf("loaded: %+v", gs)
 	}
-	// no groups, on purpose, is not "nothing saved": it does not bring the groups of the program back
 	if err := again.Set("checkout.groups", []Group[siteTargeting]{}); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +132,6 @@ func TestTheGroupsAreKeptAndLoaded(t *testing.T) {
 	if n := len(third.Get().Checkout.Groups); n != 0 {
 		t.Errorf("emptied on purpose: %d groups", n)
 	}
-	// and Reset is the program's again
 	if err := third.Reset("checkout.groups"); err != nil {
 		t.Fatal(err)
 	}
@@ -220,14 +212,13 @@ func TestAnObserverIsToldOfTheChecks(t *testing.T) {
 		t.Errorf("a group that let it in: %+v", c)
 	}
 	feature().IsEnabled(siteInfo{Groups: []string{"beta"}})
-	if c := last(); c != (Check{Feature: "checkout", Group: "Group B", Enabled: true}) { // no name: "Group", and the letter of its place
+	if c := last(); c != (Check{Feature: "checkout", Group: "Group B", Enabled: true}) {
 		t.Errorf("a group without a name: %+v", c)
 	}
 	feature().IsEnabled(siteInfo{Country: "us"})
 	if c := last(); c != (Check{Feature: "checkout", Enabled: false}) {
 		t.Errorf("in none: %+v", c)
 	}
-	// a Matcher reports as well, and Targets is a question, not a check
 	m, err := NewMatcher[siteTargeting, fullInfo]()
 	if err != nil {
 		t.Fatal(err)
@@ -241,10 +232,8 @@ func TestAnObserverIsToldOfTheChecks(t *testing.T) {
 	if len(got) != n+1 {
 		t.Error("Targets is not reported")
 	}
-	// a snapshot of the features before the observer had nothing to say is not made
 	var plain groupsConfig
-	plain.Checkout.IsEnabled(siteInfo{}) // no meta, no observer: nothing to report, nothing to break
-	// and a copy of a feature that is kept keeps reporting
+	plain.Checkout.IsEnabled(siteInfo{})
 	kept := *feature()
 	n = len(got)
 	kept.IsEnabled(siteInfo{Country: "rs"})
@@ -254,7 +243,6 @@ func TestAnObserverIsToldOfTheChecks(t *testing.T) {
 }
 
 func TestTheGroupsOfAFeatureInTheJSONOfTheStore(t *testing.T) {
-	// what is kept is the plain JSON of the settings: readable, and the same as the API takes
 	path := filepath.Join(t.TempDir(), "t.json")
 	tn, err := New(groupsConfig{}, usersFiveSource(), WithFile(path))
 	if err != nil {
@@ -295,7 +283,6 @@ func TestAGroupWithNoNameGetsAStandardOne(t *testing.T) {
 	for _, g := range tn.Get().Checkout.Groups {
 		names = append(names, g.Name)
 	}
-	// the number of the place, unless a group has that name already; a name is trimmed
 	if want := []string{"Group A", "Group B", "Group C", "Mine", "Group E"}; !reflect.DeepEqual(names, want) {
 		t.Errorf("names %q, want %q", names, want)
 	}

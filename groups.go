@@ -15,14 +15,13 @@ import (
 )
 
 const (
-	maxGroups     = 50  // the groups of one feature
-	maxGroupName  = 100 // characters of a name
+	maxGroups     = 50
+	maxGroupName  = 100
 	groupIDLength = 32
 )
 
 var groupIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
-// The fields of a Group, in the order they are declared.
 const (
 	groupID        = 0
 	groupName      = 1
@@ -31,27 +30,23 @@ const (
 	groupTargeting = 4
 )
 
-// featureRef is a Feature in the settings struct: where it is, and what it is called.
 type featureRef struct {
 	key    string
 	index  []int
-	public bool // the public handler says whether it is on for the request (tune:"public")
+	public bool
 }
 
-// groupSet is the Groups of one Feature: a list of named targetings that is kept, read and changed as one value
-// (features.new_checkout.groups), so that a change of it is one step, and never a group with its Rules not yet there.
 type groupSet struct {
-	key     string // "features.new_checkout.groups"
-	feature string // "features.new_checkout"
-	index   []int  // the slice in the settings struct
+	key     string
+	feature string
+	index   []int
 	typ     reflect.Type
 	targets reflect.Type
-	fields  []*field // the leaves of the targeting, their keys relative to a group: "country.include"
-	groups  []*group // the Rules of the targeting (and the structs around them), their keys relative too
+	fields  []*field
+	groups  []*group
 	def     reflect.Value
 }
 
-// newGroupSet reads the template of the groups: the fields of one targeting.
 func newGroupSet(key, feature string, index []int, typ, targeting reflect.Type) (*groupSet, error) {
 	if targeting.Kind() != reflect.Struct {
 		return nil, fmt.Errorf("tunables: field %s: the targeting of the groups must be a struct, got %s", key, targeting)
@@ -68,13 +63,12 @@ func newGroupSet(key, feature string, index []int, typ, targeting reflect.Type) 
 
 func newGroupID() string {
 	var b [4]byte
-	if _, err := rand.Read(b[:]); err != nil { // never: the system's source of randomness
+	if _, err := rand.Read(b[:]); err != nil {
 		return "g" + hex.EncodeToString([]byte(fmt.Sprint(len(b))))
 	}
 	return "g" + hex.EncodeToString(b[:])
 }
 
-// parse reads the groups of a change: the JSON the page and the API send (the same as is kept), and checks them.
 func (gs *groupSet) parse(c *core, raw json.RawMessage) (reflect.Value, error) {
 	sl := reflect.New(gs.typ)
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -92,8 +86,6 @@ func (gs *groupSet) parse(c *core, raw json.RawMessage) (reflect.Value, error) {
 	return out, nil
 }
 
-// check validates the groups, one by one: strict (a change) is an error with what is wrong, else (what is loaded) a group that
-// is wrong is made right: an id is made, a value that is not valid is emptied.
 func (gs *groupSet) check(c *core, sl reflect.Value, strict bool) error {
 	bad := func(format string, args ...any) error {
 		return &valueError{key: gs.key, reason: fmt.Sprintf(format, args...)}
@@ -102,7 +94,7 @@ func (gs *groupSet) check(c *core, sl reflect.Value, strict bool) error {
 		return bad("at most %d groups, got %d", maxGroups, sl.Len())
 	}
 	seen := map[string]bool{}
-	named := map[string]bool{} // the names there are: a group that has none is given one that is not among them
+	named := map[string]bool{}
 	for i := 0; i < sl.Len(); i++ {
 		g := sl.Index(i).Field(groupName)
 		name := strings.TrimSpace(g.String())
@@ -114,7 +106,6 @@ func (gs *groupSet) check(c *core, sl reflect.Value, strict bool) error {
 	for i := 0; i < sl.Len(); i++ {
 		g := sl.Index(i)
 		id := g.Field(groupID).String()
-		// what is loaded without a good id gets one by its place: the same each time it is read, and so is the revision
 		spare := func() string {
 			if strict {
 				return newGroupID()
@@ -149,7 +140,7 @@ func (gs *groupSet) check(c *core, sl reflect.Value, strict bool) error {
 			}
 			g.Field(groupName).SetString(string([]rune(name)[:maxGroupName]))
 		}
-		if g.Field(groupName).String() == "" { // nothing was typed: "Group A", "Group B"... by its place, or the next that is free
+		if g.Field(groupName).String() == "" {
 			n := i + 1
 			for named[groupLetters(n)] {
 				n++
@@ -164,7 +155,7 @@ func (gs *groupSet) check(c *core, sl reflect.Value, strict bool) error {
 					return bad("group %d: the percent is from 0 to 100", i+1)
 				}
 				pv.Set(reflect.Zero(pv.Type()))
-			case p == 100: // all of the traffic is what a group is for when it says nothing
+			case p == 100:
 				pv.Set(reflect.Zero(pv.Type()))
 			}
 		}
@@ -195,7 +186,6 @@ func (gs *groupSet) check(c *core, sl reflect.Value, strict bool) error {
 	return nil
 }
 
-// clone is a copy of the groups that can be changed without changing them (a snapshot is not changed once it is published).
 func (gs *groupSet) clone(sl reflect.Value) reflect.Value {
 	if sl.IsNil() {
 		return sl
@@ -205,7 +195,6 @@ func (gs *groupSet) clone(sl reflect.Value) reflect.Value {
 	return out
 }
 
-// bind tells the features of a config where to report their checks. cfg is a *T, not yet shared.
 func (c *core) bind(cfg reflect.Value) {
 	if c.opts.observer == nil {
 		return
@@ -220,7 +209,6 @@ func (c *core) bind(cfg reflect.Value) {
 	}
 }
 
-// groupItemDTO is one group on the wire: the values of its fields by their keys relative to the group.
 type groupItemDTO struct {
 	ID      string         `json:"id"`
 	Name    string         `json:"name"`
@@ -229,8 +217,6 @@ type groupItemDTO struct {
 	Values  map[string]any `json:"values"`
 }
 
-// groupSetDTO is the groups of a feature on the wire: what a group is made of (the fields and the Rules, to make a new one
-// from) and the groups there are.
 type groupSetDTO struct {
 	Key     string         `json:"key"`
 	Feature string         `json:"feature"`
@@ -238,7 +224,7 @@ type groupSetDTO struct {
 	Fields  []fieldDTO     `json:"fields"`
 	Groups  []groupDTO     `json:"groups"`
 	Items   []groupItemDTO `json:"items"`
-	Rev     string         `json:"rev,omitempty"` // of the items, as that of a field
+	Rev     string         `json:"rev,omitempty"`
 }
 
 func (c *core) groupSetDTO(gs *groupSet, s *snapshot) groupSetDTO {
@@ -266,7 +252,6 @@ func (c *core) groupSetDTO(gs *groupSet, s *snapshot) groupSetDTO {
 	return d
 }
 
-// groupLetters is the standard name of the group in the n-th place: "Group A" ... "Group Z", "Group AA"...
 func groupLetters(n int) string {
 	var letters []byte
 	for ; n > 0; n = (n - 1) / 26 {

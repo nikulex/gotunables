@@ -42,20 +42,17 @@ CREATE TABLE IF NOT EXISTS tunables.settings (
 	updated_at timestamptz NOT NULL DEFAULT now()
 );`
 
-// channel is the LISTEN/NOTIFY channel; the payload is "<app name>|<store id>".
 const channel = "tunables"
 
-// initialBackoff is the first wait before reconnecting a dropped listener; it doubles up to 30s.
 const initialBackoff = 200 * time.Millisecond
 
-// timeout bounds every query and the start of the listener: tunables.Store has no context.
 const timeout = 5 * time.Second
 
 // Store implements tunables.Store, tunables.Watcher and tunables.Updater on Postgres.
 type Store struct {
 	db   *sql.DB
 	name string
-	id   string // tells our own notifications from other instances'
+	id   string
 
 	mu    sync.Mutex
 	ready bool
@@ -120,7 +117,6 @@ func (s *Store) Update(dst any, change func() error) (err error) {
 			err = errors.Join(err, rbErr)
 		}
 	}()
-	// a lock on the name and not on the row: there is no row before the first change
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "tunables:"+s.name); err != nil {
 		return fmt.Errorf("lock %q: %w", s.name, err)
 	}
@@ -139,7 +135,6 @@ func (s *Store) Update(dst any, change func() error) (err error) {
 	return nil
 }
 
-// querier is a database or a transaction on it.
 type querier interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
@@ -160,7 +155,6 @@ func (s *Store) save(ctx context.Context, q querier, src any) error {
 	if err != nil {
 		return err
 	}
-	// One statement, so the notification is part of the same transaction as the write.
 	_, err = q.ExecContext(ctx, `
 		WITH up AS (
 			INSERT INTO tunables.settings (name, value) VALUES ($1, $2::jsonb)
@@ -180,7 +174,7 @@ func (s *Store) save(ctx context.Context, q querier, src any) error {
 // stdlib driver.
 func (s *Store) Watch(onChange func()) (stop func(), err error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	ready := make(chan error, 1) // the first outcome: nil once LISTEN is on, or why it cannot start
+	ready := make(chan error, 1)
 	done := make(chan struct{})
 
 	go func() {
@@ -232,8 +226,6 @@ func (s *Store) Watch(onChange func()) (stop func(), err error) {
 	}, nil
 }
 
-// listenOnce takes a connection, LISTENs on it and relays other instances' notifications until it fails or
-// ctx ends. started runs once LISTEN is on.
 func (s *Store) listenOnce(ctx context.Context, started, notified func()) error {
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
@@ -254,7 +246,6 @@ func (s *Store) listenOnce(ctx context.Context, started, notified func()) error 
 		for {
 			n, err := pc.WaitForNotification(ctx)
 			if err != nil {
-				// ErrBadConn makes database/sql discard the connection instead of pooling one that still LISTENs.
 				return errors.Join(fmt.Errorf("wait for notification: %w", err), driver.ErrBadConn)
 			}
 			if strings.HasPrefix(n.Payload, s.name+"|") && n.Payload != s.name+"|"+s.id {

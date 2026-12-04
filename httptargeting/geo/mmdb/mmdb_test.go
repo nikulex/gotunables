@@ -27,7 +27,6 @@ func entry(country, region, city string) mmdbtype.Map {
 	return m
 }
 
-// open makes a small database file: the same entry for two networks, a region two countries have, an entry without a city.
 func open(t *testing.T) *Database {
 	t.Helper()
 	w, err := mmdbwriter.New(mmdbwriter.Options{DatabaseType: "City", RecordSize: 28})
@@ -143,7 +142,6 @@ func equal(a, b []string) bool {
 	return true
 }
 
-// The sources of the database stand for the lists of the rules of Targeting.
 func TestTheRulesTakeTheSources(t *testing.T) {
 	type cfg struct {
 		Feature tunables.Feature[httptargeting.Targeting] `json:"feature" tune:"name:Feature"`

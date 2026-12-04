@@ -12,7 +12,6 @@ import (
 	"github.com/nikulex/gotunables/internal/kv/kvtest"
 )
 
-// Runs against a real S3 storage: TUNABLES_S3=http://127.0.0.1:9000, _BUCKET, _KEY and _SECRET, go test ./...
 func TestStore(t *testing.T) {
 	address := os.Getenv("TUNABLES_S3")
 	if address == "" {
@@ -22,7 +21,7 @@ func TestStore(t *testing.T) {
 		Credentials: credentials.NewStaticCredentialsProvider(os.Getenv("TUNABLES_S3_KEY"), os.Getenv("TUNABLES_S3_SECRET"), "")})
 	bucket := os.Getenv("TUNABLES_S3_BUCKET")
 	if _, err := client.CreateBucket(t.Context(), &s3.CreateBucketInput{Bucket: &bucket}); err != nil {
-		t.Log("create the bucket:", err) // it may be there
+		t.Log("create the bucket:", err)
 	}
 	kvtest.Run(t, func(t *testing.T) kvtest.Open {
 		key := fmt.Sprintf("tunables-test/%d", time.Now().UnixNano())

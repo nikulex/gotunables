@@ -19,7 +19,6 @@ type settings struct {
 
 type info struct{ Country string }
 
-// counts reads the counter: the labels "feature group result" -> the count
 func counts(t *testing.T, reg *prometheus.Registry) map[string]float64 {
 	t.Helper()
 	families, err := reg.Gather()
@@ -50,11 +49,11 @@ func TestTheChecksAreCounted(t *testing.T) {
 	}
 	checkout := func() *tunables.Feature[targeting] { return &tn.Get().Features.Checkout }
 
-	checkout().IsEnabled(info{Country: "rs"}) // switched off
+	checkout().IsEnabled(info{Country: "rs"})
 	if err := tn.Set("features.checkout.enabled", true); err != nil {
 		t.Fatal(err)
 	}
-	checkout().IsEnabled(info{Country: "rs"}) // no groups: everybody
+	checkout().IsEnabled(info{Country: "rs"})
 	if err := tn.Set("features.checkout.groups", []tunables.Group[targeting]{
 		{ID: "serbia", Name: "Serbia", Targeting: targeting{Country: tunables.Rule[string]{Include: tunables.NewSet("rs")}}},
 	}); err != nil {
@@ -66,7 +65,7 @@ func TestTheChecksAreCounted(t *testing.T) {
 
 	got := counts(t, reg)
 	want := map[string]float64{
-		"features.checkout||off":      2, // switched off, and not in any group
+		"features.checkout||off":      2,
 		"features.checkout||on":       1,
 		"features.checkout|Serbia|on": 2,
 	}
@@ -86,7 +85,7 @@ func TestTwoTunablesShareTheCounter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := tunables.New(settings{}, tunables.WithName("b"), Observer(reg)) // registered already: used
+	b, err := tunables.New(settings{}, tunables.WithName("b"), Observer(reg))
 	if err != nil {
 		t.Fatal(err)
 	}

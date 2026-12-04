@@ -1,9 +1,7 @@
-// Package page serves the settings page: the Handler of the Tunables and the hub answer with the same headers.
 package page
 
 import "net/http"
 
-// Serve answers with the page (as given, or filled in).
 func Serve(w http.ResponseWriter, html []byte) error {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")

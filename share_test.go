@@ -100,7 +100,7 @@ func TestTheSharesOfTwoGroupsAreNotTheSamePeople(t *testing.T) {
 			both++
 		}
 	}
-	if both > 20000*3/100 { // 1% if they are independent, 10% if they are the same people
+	if both > 20000*3/100 {
 		t.Errorf("%d are in both", both)
 	}
 }
@@ -123,7 +123,6 @@ func TestTheEdgesOfAShare(t *testing.T) {
 	if !f.IsEnabled(keyedInfo{Country: "rs"}) {
 		t.Error("no percent: all")
 	}
-	// the share is of those the targeting lets in, not of everybody
 	f.Groups[0].Percent = percent(50)
 	for i := 0; i < 300; i++ {
 		if f.IsEnabled(keyedInfo{Country: "us", Session: fmt.Sprint(i)}) {

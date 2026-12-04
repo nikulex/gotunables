@@ -52,7 +52,7 @@ func (b backend) Get(ctx context.Context) ([]byte, string, error) {
 }
 
 func (b backend) Put(ctx context.Context, data []byte, version string) error {
-	var revision int64 // of a key that is not there
+	var revision int64
 	if version != "" {
 		var err error
 		if revision, err = strconv.ParseInt(version, 10, 64); err != nil {

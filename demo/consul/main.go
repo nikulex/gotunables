@@ -1,5 +1,3 @@
-// One instance of an app that keeps its settings in the KV store of Consul and registers itself as a service there, so
-// that a hub or tuneboard finds it. Every instance is started by hand: see README.md.
 package main
 
 import (
@@ -40,7 +38,7 @@ func main() {
 	consulAddress := flag.String("consul", "http://127.0.0.1:8500", "address of Consul")
 	useHub := flag.Bool("hub", false, "start the hub instead of an instance: one page for the instances Consul knows, on 127.0.0.1:6820")
 	flag.Parse()
-	token := os.Getenv("TUNEBOARD_TOKEN") // of the settings API; may be empty
+	token := os.Getenv("TUNEBOARD_TOKEN")
 
 	if *useHub {
 		h, err := hub.New([]hub.App{{Name: service, Instances: discovery.Discovery(*consulAddress, service), Token: token}}, hub.WithPage(webui.HTML), hub.WithToken(token))
@@ -75,7 +73,6 @@ func main() {
 	}
 	log.Printf("instance: http://%s/  registered in Consul as %s", *address, id)
 
-	// the instance says that it is alive; Consul stops giving it out when it no longer does
 	alive := time.NewTicker(3 * time.Second)
 	defer alive.Stop()
 	for {
@@ -96,7 +93,6 @@ func main() {
 	}
 }
 
-// register adds the instance to the service, with a check it has to keep passing.
 func register(ctx context.Context, consulAddress, address string) (id string, err error) {
 	host, portText, err := net.SplitHostPort(address)
 	if err != nil {
@@ -113,7 +109,6 @@ func register(ctx context.Context, consulAddress, address string) (id string, er
 	})
 }
 
-// ask sends a PUT to the agent of Consul.
 func ask(ctx context.Context, url string, body any) (err error) {
 	var b []byte
 	if body != nil {

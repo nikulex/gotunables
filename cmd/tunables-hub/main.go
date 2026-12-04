@@ -1,14 +1,3 @@
-// Command tunables-hub is the settings page of many apps on a server of its own (see the hub package).
-//
-//	HUB_TOKEN=… SHOP_TOKEN=… tunables-hub -config hub.json
-//
-// hub.json names the apps, how to find their instances ("dns": one name that resolves to each of them, or "urls":
-// a list) and the environment variable that holds the token of each:
-//
-//	{"apps": [
-//	  {"name": "shop", "dns": "http://shop-headless:9090/", "tokenEnv": "SHOP_TOKEN"},
-//	  {"name": "blog", "urls": ["http://10.0.0.5:9090/", "http://10.0.0.6:9090/"], "tokenEnv": "BLOG_TOKEN"}
-//	]}
 package main
 
 import (

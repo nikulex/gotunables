@@ -10,7 +10,6 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 )
 
-// Runs against a real Redis or Valkey: TUNABLES_REDIS=127.0.0.1:6379 go test ./...
 func TestStore(t *testing.T) {
 	address := os.Getenv("TUNABLES_REDIS")
 	if address == "" {

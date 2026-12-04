@@ -35,7 +35,7 @@ import (
 )
 
 const (
-	maxRequest = 1 << 16 // as the apps take
+	maxRequest = 1 << 16
 	timeout    = 10 * time.Second
 )
 
@@ -77,7 +77,7 @@ type app struct {
 	App
 
 	mu   sync.Mutex
-	last string // the instance that answered: it is asked again, so the page sees what it changed
+	last string
 }
 
 // New returns the handler of a hub. Mount it under a prefix with http.StripPrefix and a trailing slash.
@@ -110,7 +110,6 @@ func New(apps []App, opts ...Option) (http.Handler, error) {
 			h.log.Warn("hub: write ui", "error", err)
 		}
 	}))
-	// only what the page asks: what the instances say to each other (/sync) does not go through
 	mux.HandleFunc("GET /{app}/meta", h.pass(false, "meta"))
 	mux.HandleFunc("GET /{app}/schema", h.pass(false, "schema"))
 	mux.HandleFunc("GET /{app}/sources/{source}/search", h.pass(false, "sources", "{source}", "search"))
@@ -120,7 +119,6 @@ func New(apps []App, opts ...Option) (http.Handler, error) {
 	return mux, nil
 }
 
-// redirect sends the page to a relative address: http.Redirect would lose a prefix the hub is mounted under.
 func redirect(w http.ResponseWriter, to string) {
 	w.Header().Set("Location", to)
 	w.WriteHeader(http.StatusFound)
@@ -152,7 +150,6 @@ func (h *hub) with(next func(http.ResponseWriter, *http.Request, *app)) http.Han
 	}
 }
 
-// pass sends a request of the page on to an instance; the parts of its path in braces are those of the request.
 func (h *hub) pass(write bool, parts ...string) http.HandlerFunc {
 	return h.with(func(w http.ResponseWriter, r *http.Request, a *app) {
 		if status, reason := guard.Check(r, h.token, write); status != 0 {
@@ -173,7 +170,6 @@ func (h *hub) pass(write bool, parts ...string) http.HandlerFunc {
 	})
 }
 
-// instances is where the app runs, the one that answered last in front.
 func (a *app) instances(ctx context.Context) ([]string, error) {
 	found, err := a.Instances.Peers(ctx)
 	if err != nil {
@@ -195,8 +191,6 @@ func (a *app) answered(base string) {
 	a.last = base
 }
 
-// forward asks the instances in turn until one answers. A change that may have reached an instance is not sent
-// to another one.
 func (h *hub) forward(w http.ResponseWriter, r *http.Request, a *app, path string) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
 	if err != nil {
@@ -226,7 +220,7 @@ func (h *hub) forward(w http.ResponseWriter, r *http.Request, a *app, path strin
 		res, err := h.client.Do(req)
 		if err != nil {
 			if r.Context().Err() != nil {
-				return // the page went away
+				return
 			}
 			h.log.Warn("hub: an instance does not answer", "app", a.Name, "instance", base, "error", err)
 			var op *net.OpError
@@ -249,7 +243,7 @@ func (h *hub) answer(w http.ResponseWriter, a *app, res *http.Response) {
 			h.log.Warn("hub: close the answer", "app", a.Name, "error", err)
 		}
 	}()
-	if res.StatusCode == http.StatusUnauthorized { // not the token of the person: asking them for one would not help
+	if res.StatusCode == http.StatusUnauthorized {
 		h.log.Error("hub: the app refused the token", "app", a.Name)
 		h.fail(w, http.StatusBadGateway, "the app refused the token of the hub")
 		return

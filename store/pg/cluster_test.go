@@ -7,7 +7,6 @@ import (
 	"github.com/nikulex/gotunables/internal/cluster"
 )
 
-// Instances of an app on one database, each with a pool of its own.
 func TestInstances(t *testing.T) {
 	cluster.Run(t, func(t *testing.T) *cluster.Cluster {
 		name := uniqueName(t, open(t))
@@ -15,7 +14,6 @@ func TestInstances(t *testing.T) {
 	})
 }
 
-// The same instances while the database is restarted.
 func TestOutage(t *testing.T) {
 	cluster.Outage(t, func(t *testing.T) *cluster.Cluster {
 		name := uniqueName(t, open(t))

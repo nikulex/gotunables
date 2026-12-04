@@ -7,8 +7,6 @@ import (
 	"reflect"
 )
 
-// revOf is the revision of a setting: a short hash of its value as it goes over the wire. A write that names the
-// revision it was made over is refused when the setting has another one by then.
 func (c *core) revOf(value any) string {
 	b, err := json.Marshal(value)
 	if err != nil {
@@ -19,7 +17,6 @@ func (c *core) revOf(value any) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// expect fails with ErrChanged when the setting of cfg does not have the revision rev; an empty rev expects nothing.
 func (c *core) expect(cfg reflect.Value, key, rev string) error {
 	if rev == "" {
 		return nil

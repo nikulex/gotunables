@@ -98,13 +98,12 @@ func (b backend) Put(ctx context.Context, data []byte, version string) error {
 		return kv.ErrChanged
 	case http.StatusNotFound:
 		if version != "" {
-			return kv.ErrChanged // deleted meanwhile
+			return kv.ErrChanged
 		}
 	}
 	return err
 }
 
-// etag is that of the object, empty when there is none.
 func (b backend) etag(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, kv.Timeout)
 	defer cancel()

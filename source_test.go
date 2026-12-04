@@ -114,7 +114,6 @@ func TestSourceFieldsHoldIDsOfEverySort(t *testing.T) {
 	if !c.Admins.Has(2) || !c.Admins.Has(3) || c.Admins.Len() != 2 || c.Owner == nil || *c.Owner != 4 || !slices.Equal(c.Order, []uint{4, 1, 4}) || *c.Chat != -100 || c.Code != "a1" {
 		t.Errorf("%+v", c)
 	}
-	// nobody: a pointer goes back to nil
 	if err := tn.Set("owner", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +123,6 @@ func TestSourceFieldsHoldIDsOfEverySort(t *testing.T) {
 	if c := tn.Get(); c.Owner != nil || c.Chat != nil {
 		t.Errorf("nobody: %+v", c)
 	}
-	// a pointer set to a value through a pointer
 	owner := uint(2)
 	if err := tn.Set("owner", &owner); err != nil {
 		t.Fatal(err)
@@ -153,18 +151,15 @@ func TestSourceRefusesAnIDItDoesNotKnow(t *testing.T) {
 	if c.Owner != nil || c.Order != nil || c.Code != "" || !c.Admins.Has(1) {
 		t.Errorf("nothing may change: %+v", c)
 	}
-	// the ones that exist go through, and null is "nobody"
 	if w := do(h, "PUT", "/values/owner", `{"value":2}`, jsonCT); w.Code != 200 {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 	if w := do(h, "PUT", "/values/owner", `{"value":null}`, jsonCT); w.Code != 200 || tn.Get().Owner != nil {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
-	// null is not for a field that is not a pointer
 	if w := do(h, "PUT", "/values/code", `{"value":null}`, jsonCT); w.Code != http.StatusBadRequest {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
-	// the limits of a set still hold
 	if w := do(h, "PUT", "/values/admins", `{"value":[1,2,3,4]}`, jsonCT); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "at most 3") {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
@@ -214,7 +209,6 @@ func TestSourceInTheSchema(t *testing.T) {
 	if f := by["code"]; f.Type != "string" || f.Source != "codes" || f.Optional {
 		t.Errorf("code %+v", f)
 	}
-	// "nobody" is in the raw JSON as null, not left out
 	if !strings.Contains(w.Body.String(), `"default":null,"value":null,"modified":false,"source":"users","optional":true`) {
 		t.Errorf("owner is not null in %s", w.Body)
 	}
@@ -252,7 +246,7 @@ func TestSourceSearchAndItemsEndpoints(t *testing.T) {
 	if code, r := get("/sources/users/search?q=ann"); code != 200 || len(r.Items) != 2 || r.Items[0].Name != "Ann" || r.Items[0].ID != float64(1) || r.Items[0].Image != "https://img.example/Ann.png" {
 		t.Errorf("search: %d %+v", code, r)
 	}
-	if code, r := get("/sources/users/search"); code != 200 || len(r.Items) != 4 { // an empty query is asked for too
+	if code, r := get("/sources/users/search"); code != 200 || len(r.Items) != 4 {
 		t.Errorf("empty query: %d %+v", code, r)
 	}
 	if code, r := get("/sources/users/search?q=ZZZ"); code != 200 || r.Items == nil || len(r.Items) != 0 {
@@ -300,7 +294,7 @@ func TestSourceSearchGetsTheQueryAndALimitInRange(t *testing.T) {
 	}{}, WithSource("s", DataSource[uint]{
 		Search: func(_ context.Context, q string, limit, _ int) ([]Item[uint], error) {
 			gotQ, gotLimit = q, limit
-			out := make([]Item[uint], 500) // a source that ignores the limit
+			out := make([]Item[uint], 500)
 			for i := range out {
 				out[i] = Item[uint]{ID: uint(i), Name: "x"}
 			}
@@ -316,7 +310,7 @@ func TestSourceSearchGetsTheQueryAndALimitInRange(t *testing.T) {
 		w := do(h, "GET", path, "", nil)
 		var r struct{ Items []any }
 		_ = json.Unmarshal(w.Body.Bytes(), &r)
-		if gotLimit != want+1 || len(r.Items) != want { // the source is asked for one more than the page: that tells whether there is a next one
+		if gotLimit != want+1 || len(r.Items) != want {
 			t.Errorf("%s: the source got %d, the page got %d, want %d", path, gotLimit, len(r.Items), want)
 		}
 	}
@@ -391,7 +385,6 @@ func TestSourceInTheFileStore(t *testing.T) {
 	if again.Owner == nil || *again.Owner != 3 || !again.Admins.Has(4) || *again.Chat != -100 {
 		t.Errorf("reloaded %+v", again)
 	}
-	// "nobody" is saved as null and comes back as nil
 	if err := tn.Set("owner", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -516,7 +509,6 @@ func TestBadSources(t *testing.T) {
 			t.Errorf("%s: %v, want %q", name, err, tc.want)
 		}
 	}
-	// an unused source is fine
 	if _, err := New(struct{ A bool }{}, ok); err != nil {
 		t.Error(err)
 	}
@@ -554,7 +546,6 @@ func TestSourceSearchPagesAndSaysWhetherThereIsMore(t *testing.T) {
 		}
 		return p
 	}
-	// 7 entries, 3 to a page: 3 + 3 + 1, and only the last one has no next
 	var seen []uint
 	for offset, pages := 0, 0; ; pages++ {
 		p := read("/sources/s/search?limit=3&offset=" + strconv.Itoa(offset))
@@ -578,12 +569,10 @@ func TestSourceSearchPagesAndSaysWhetherThereIsMore(t *testing.T) {
 	if !slices.Equal(seen, []uint{1, 2, 3, 4, 5, 6, 7}) {
 		t.Errorf("seen %v", seen)
 	}
-	// a page that ends exactly where the data does has no next one
 	total = 6
 	if p := read("/sources/s/search?limit=3&offset=3"); len(p.Items) != 3 || p.More {
 		t.Errorf("an exact last page: %+v", p)
 	}
-	// the offset is kept in range
 	read("/sources/s/search?offset=-4")
 	if gotOffset != 0 {
 		t.Errorf("a negative offset is 0, the source got %d", gotOffset)
@@ -604,14 +593,13 @@ func TestSourceCustomTakesAnIDTheSourceDoesNotKnow(t *testing.T) {
 		Search: func(context.Context, string, int, int) ([]Item[int64], error) { return nil, nil },
 		Get: func(_ context.Context, ids []int64) ([]Item[int64], error) {
 			asked++
-			return nil, nil // knows nobody
+			return nil, nil
 		},
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := tn.Handler()
-	// a field with custom takes any id, and the source is not even asked
 	if w := do(h, "PUT", "/values/free", `{"value":[-1001234567890, 5]}`, jsonCT); w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -625,11 +613,9 @@ func TestSourceCustomTakesAnIDTheSourceDoesNotKnow(t *testing.T) {
 	if !slices.Equal(c.Free, []int64{-1001234567890, 5}) || c.Anyone == nil || *c.Anyone != 424242 {
 		t.Errorf("%+v", c)
 	}
-	// a field without it still refuses what the source does not know
 	if w := do(h, "PUT", "/values/owner", `{"value":424242}`, jsonCT); w.Code != http.StatusBadRequest {
 		t.Errorf("owner: %d %s", w.Code, w.Body)
 	}
-	// the page is told
 	w := do(h, "GET", "/schema", "", nil)
 	var out struct{ Fields []fieldDTO }
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
@@ -666,7 +652,6 @@ func TestSourceCustomNeedsASource(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// custom:false is the same as nothing
 	if _, err := New(struct {
 		Who uint `json:"who" tune:"source:users; custom:false"`
 	}{}, usersSource()); err != nil {
@@ -674,7 +659,6 @@ func TestSourceCustomNeedsASource(t *testing.T) {
 	}
 }
 
-// tokenSource is a list of n entries that is read by a token: the token is the place to go on from, as an API would give it.
 func tokenSource(n int, asked *[]string) Option {
 	return WithSource("s", DataSource[uint]{
 		SearchToken: func(_ context.Context, _ string, limit int, token string) (Page[uint], error) {
@@ -721,7 +705,6 @@ func TestSourceReadByATokenIsPagedByIt(t *testing.T) {
 		}
 		return p
 	}
-	// 7 entries, 3 to a page: 3 + 3 + 1; each page says where the next one is, the last says there is none
 	var seen []uint
 	path := "/sources/s/search?limit=3"
 	for pages := 0; ; pages++ {
@@ -749,13 +732,11 @@ func TestSourceReadByATokenIsPagedByIt(t *testing.T) {
 	if want := []string{"", "after-3", "after-6"}; !slices.Equal(asked, want) {
 		t.Errorf("the source was asked with the tokens %q, want %q", asked, want)
 	}
-	// the first page needs no token, and an offset means nothing to it
 	asked = nil
 	read("/sources/s/search?limit=3&offset=5")
 	if want := []string{""}; !slices.Equal(asked, want) {
 		t.Errorf("asked with %q", asked)
 	}
-	// a token that is too long is refused, and what the source fails with does not reach the page
 	if w := do(h, "GET", "/sources/s/search?after="+strings.Repeat("x", sourceMaxToken+1), "", nil); w.Code != 400 {
 		t.Errorf("a long token: %d", w.Code)
 	}
@@ -764,7 +745,6 @@ func TestSourceReadByATokenIsPagedByIt(t *testing.T) {
 	}
 }
 
-// a source with tokens can be put together with others: its first entries are read page by page as far as they are needed
 func TestSourceReadByATokenCombines(t *testing.T) {
 	var asked []string
 	byToken := DataSource[uint]{
@@ -772,7 +752,7 @@ func TestSourceReadByATokenCombines(t *testing.T) {
 			asked = append(asked, token)
 			from, _ := strconv.Atoi(token)
 			p := Page[uint]{}
-			for i := from; i < min(from+2, 10); i++ { // two to a page, whatever the limit is
+			for i := from; i < min(from+2, 10); i++ {
 				p.Items = append(p.Items, Item[uint]{ID: uint(100 + i), Name: "t"})
 			}
 			if from+2 < 10 {
@@ -788,7 +768,7 @@ func TestSourceReadByATokenCombines(t *testing.T) {
 	if ids := idsOf(got); err != nil || !slices.Equal(ids, []uint{1, 100, 101, 102}) {
 		t.Errorf("the first page: %v, %v", ids, err)
 	}
-	if want := []string{"", "2"}; !slices.Equal(asked, want) { // 3 are needed of it: two pages
+	if want := []string{"", "2"}; !slices.Equal(asked, want) {
 		t.Errorf("the source with tokens was read with %q, want %q", asked, want)
 	}
 	got, err = both.Search(context.Background(), "", 4, 4)

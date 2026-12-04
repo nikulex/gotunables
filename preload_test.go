@@ -41,7 +41,6 @@ func TestThePageHasTheNamesOfTheChosenAndATagOfTheSettings(t *testing.T) {
 		t.Errorf("the chosen, by its name: %+v", got)
 	}
 
-	// the schema is asked for with the tag the page came with: nothing changed, nothing is sent
 	ask := func(tag string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/schema", nil)
 		if tag != "" {

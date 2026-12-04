@@ -17,9 +17,8 @@ import (
 	"github.com/nikulex/gotunables/internal/cluster"
 )
 
-var quiet = slog.New(slog.NewTextHandler(io.Discard, nil)) // instances that are not there are expected
+var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-// found is a service discovery that knows every instance that runs.
 func found(c *cluster.Cluster) Discovery {
 	return DiscoveryFunc(func(context.Context) ([]string, error) { return c.URLs(), nil })
 }
@@ -34,7 +33,6 @@ func fresh(opts ...Option) func(*testing.T) *cluster.Cluster {
 
 func TestInstances(t *testing.T) { cluster.Run(t, fresh()) }
 
-// With the exchange on a timer out of the way, a change has to be sent as it is made.
 func TestAChangeIsSentAtOnce(t *testing.T) {
 	c := fresh(WithInterval(time.Hour))(t)
 	a, _, _ := c.Boot("a"), c.Boot("b"), c.Boot("c")
@@ -42,7 +40,6 @@ func TestAChangeIsSentAtOnce(t *testing.T) {
 	c.Everywhere("limit", "3")
 }
 
-// Instances cut off from each other change different settings, and both are kept when they meet again.
 func TestAfterAPartition(t *testing.T) {
 	var cut atomic.Bool
 	c := cluster.New(t, func(c *cluster.Cluster, _, self string) tunables.Store {
@@ -58,7 +55,7 @@ func TestAfterAPartition(t *testing.T) {
 	c.Everywhere("title", `"both"`)
 
 	cut.Store(true)
-	time.Sleep(100 * time.Millisecond) // the exchanges under way are over
+	time.Sleep(100 * time.Millisecond)
 	c.Put(a, "limit", 1)
 	c.Put(a, "title", "earlier")
 	c.Put(b, "open", false)
@@ -85,7 +82,7 @@ func TestTheFileKeepsTheSettingsWhenAllRestart(t *testing.T) {
 	c.Put(b, "title", "while a is down")
 	c.Stop(b)
 
-	a = c.Boot("a") // the one that missed the last change, first and alone
+	a = c.Boot("a")
 	if s := a.Live.Get(); s.Limit != 77 || s.Title != "shop" {
 		t.Fatalf("from its own file: %+v", s)
 	}

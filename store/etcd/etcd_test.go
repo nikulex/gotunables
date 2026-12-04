@@ -10,7 +10,6 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
-// Runs against a real etcd: TUNABLES_ETCD=127.0.0.1:2379 go test ./...
 func TestStore(t *testing.T) {
 	address := os.Getenv("TUNABLES_ETCD")
 	if address == "" {

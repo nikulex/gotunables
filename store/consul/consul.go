@@ -20,7 +20,6 @@ import (
 	"github.com/nikulex/gotunables/internal/kv"
 )
 
-// how long Consul holds a blocking query when nothing changes
 const wait = "5m"
 
 // Store implements tunables.Store, tunables.Watcher and tunables.Updater.
@@ -86,7 +85,6 @@ func (b backend) do(ctx context.Context, method string, query url.Values, body [
 	if answer, err = io.ReadAll(res.Body); err != nil {
 		return 0, 0, nil, err
 	}
-	// a key that is not there is a 404 with the index; anything else but 200 is a failure
 	if res.StatusCode != http.StatusOK && (method != http.MethodGet || res.StatusCode != http.StatusNotFound) {
 		return 0, 0, nil, fmt.Errorf("Consul answers %s: %s", res.Status, strings.TrimSpace(string(answer)))
 	}
@@ -118,7 +116,7 @@ func (b backend) Get(ctx context.Context) ([]byte, string, error) {
 
 func (b backend) Put(ctx context.Context, data []byte, version string) error {
 	if version == "" {
-		version = "0" // only if the key is not there
+		version = "0"
 	}
 	_, _, answer, err := b.do(ctx, http.MethodPut, url.Values{"cas": {version}}, data)
 	if err != nil {

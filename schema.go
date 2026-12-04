@@ -18,7 +18,6 @@ var (
 	timeType     = reflect.TypeFor[time.Time]()
 )
 
-// Field kinds. The API type names are the same except that "uint" is reported as "int".
 const (
 	kindBool     = "bool"
 	kindString   = "string"
@@ -27,45 +26,42 @@ const (
 	kindUint     = "uint"
 	kindFloat    = "float"
 	kindDuration = "duration"
-	kindList     = "list" // []T of any of the above
-	kindSet      = "set"  // Set[T]
+	kindList     = "list"
+	kindSet      = "set"
 )
 
-// maxItems is the most items a list or a set may hold.
 const maxItems = 1000
 
-// field is one leaf of the settings struct.
 type field struct {
-	key   string // "checkout.button.color"
-	index []int  // path for reflect.Value.FieldByIndex
+	key   string
+	index []int
 	typ   reflect.Type
 	kind  string
-	name  string // display name (tune:"name:...")
-	ui    string // the component that edits it, see uiOptions
-	prec  *int   // digits shown after the point of a float (tune:"precision:2"); nil: the UI derives it from the step
+	name  string
+	ui    string
+	prec  *int
 	desc  string
-	def   any // canonical default: bool, string, int64, uint64, float64 or time.Duration; a []any of them for a list or a set
+	def   any
 	enum  []string
-	min   *float64 // durations are in nanoseconds; for a list or a set the bounds of an item live in elem
+	min   *float64
 	max   *float64
 
-	elem           *field // a list or a set: the field of one item (kind, enum, min, max, precision)
-	minLen, maxLen *int   // a list or a set: how many items
+	elem           *field
+	minLen, maxLen *int
 
-	source string // the DataSource the ids come from (the item's, for a list or a set)
-	custom bool   // an id the source does not know may be added too (tune:"custom:true"): it is not checked against the source
-	ptr    bool   // a *T: one entry or none (nil); typ is then T
+	source string
+	custom bool
+	ptr    bool
 
-	public bool // the public handler gives it to whoever asks (tune:"public")
+	public bool
 }
 
-// group is a nested struct that has a display name or description.
 type group struct {
 	key, name, desc string
-	rule            bool   // a Rule: its two sets (Only, Except) are drawn side by side in one card
-	collapsed       bool   // the page shows it folded until someone opens it (tune:"collapsed:true")
-	feature         bool   // a Feature: its rules are added from a list, and hidden while it is off
-	section         string // the heading of the list the rule is under (tune:"section:..." on the embedded struct it comes from)
+	rule            bool
+	collapsed       bool
+	feature         bool
+	section         string
 }
 
 func (f *field) collection() bool { return f.elem != nil }
@@ -77,16 +73,11 @@ func (f *field) apiType() string {
 	return f.kind
 }
 
-// tune is a parsed `tune:"..."` tag.
 type tune struct {
 	skip bool
 	opts map[string]string
 }
 
-// parseTune parses `tune:"name:Max items; desc:Cart size; default:10; min:1; max:100"`.
-// Options are separated by ";", each is key:value. Known keys: key, name, desc, default, enum, min, max, ui, precision,
-// minlen, maxlen, source, custom, collapsed and flatten (groups only), public (a field, or a group: all in it; "public"
-// alone is "public:true") and section (an embedded struct: the heading its rules have in the list they are added from). `tune:"-"` skips the field.
 func parseTune(sf reflect.StructField) (tune, error) {
 	v, ok := sf.Tag.Lookup("tune")
 	if !ok {
@@ -119,10 +110,8 @@ func parseTune(sf reflect.StructField) (tune, error) {
 	return t, nil
 }
 
-// maxDepth is how many levels of nested structs a schema may have (the UI draws 3 levels of headings).
 const maxDepth = 3
 
-// uiOptions lists the components a field can be edited with, by wire type; the first one is the default.
 var uiOptions = map[string][]string{
 	kindBool:     {"switch", "checkbox"},
 	kindEnum:     {"select", "buttons"},
@@ -134,19 +123,16 @@ var uiOptions = map[string][]string{
 	kindSet:      {"chips"},
 }
 
-// uiPicker is the component of a field that picks from a DataSource.
 const uiPicker = "picker"
 
 type walker struct {
 	seen      map[string]bool
 	fields    []*field
 	groups    []*group
-	features  []*featureRef // the Features in the struct
-	groupSets []*groupSet   // the Groups of each of them
+	features  []*featureRef
+	groupSets []*groupSet
 }
 
-// walkAll reflects over the struct behind v (which must be addressable) and returns its leaves in
-// declaration order. Defaults are the values already in v; a `default` option overrides (and is written into v).
 func walkAll(t reflect.Type, v reflect.Value) (*walker, error) {
 	w := &walker{seen: map[string]bool{}}
 	if err := w.walk(t, v, "", nil, 0, nil, false, ""); err != nil {
@@ -155,8 +141,6 @@ func walkAll(t reflect.Type, v reflect.Value) (*walker, error) {
 	return w, nil
 }
 
-// inheritedOptions are the options of a KindRule's tag that its two sets take over: they describe the values, which are
-// the same for both.
 var inheritedOptions = []string{"enum", "min", "max", "precision", "minlen", "maxlen", "source", "custom"}
 
 func (w *walker) walk(t reflect.Type, v reflect.Value, prefix string, index []int, depth int, inherit map[string]string, public bool, section string) error {
@@ -178,7 +162,7 @@ func (w *walker) walk(t reflect.Type, v reflect.Value, prefix string, index []in
 		if skip {
 			continue
 		}
-		if f, ok := tag.opts["flatten"]; ok { // a struct whose fields are the ones of the struct around it: one level less
+		if f, ok := tag.opts["flatten"]; ok {
 			on, err := strconv.ParseBool(f)
 			if err != nil {
 				return fmt.Errorf("tunables: field %s: flatten must be true or false, got %q", where, f)
@@ -193,14 +177,14 @@ func (w *walker) walk(t reflect.Type, v reflect.Value, prefix string, index []in
 		if strings.Contains(name, ".") {
 			return fmt.Errorf("tunables: field %s: name %q must not contain a dot", where, name)
 		}
-		pub := public // a field says it for itself, a group for what is in it; false takes one out
+		pub := public
 		if p, ok := tag.opts["public"]; ok {
 			if pub, err = strconv.ParseBool(p); err != nil {
 				return fmt.Errorf("tunables: field %s: public must be true or false, got %q", where, p)
 			}
 		}
-		key := join(prefix, name) // an unnamed embedded struct is flattened: key == prefix
-		sec := section            // the rules of an embedded struct that has a section are listed under its heading
+		key := join(prefix, name)
+		sec := section
 		if t, ok := tag.opts["section"]; ok {
 			if sf.Type.Kind() != reflect.Struct {
 				return fmt.Errorf("tunables: field %s: section is only for a struct", where)
@@ -211,7 +195,7 @@ func (w *walker) walk(t reflect.Type, v reflect.Value, prefix string, index []in
 		fv := v.Field(i)
 
 		if sf.Type.Kind() == reflect.Slice && sf.Type.Elem().Kind() == reflect.Struct {
-			if m, ok := reflect.Zero(sf.Type.Elem()).Interface().(groupMarker); ok { // the Groups of a Feature: one value, a list
+			if m, ok := reflect.Zero(sf.Type.Elem()).Interface().(groupMarker); ok {
 				if name == "" {
 					return fmt.Errorf("tunables: field %s: the groups of a feature need a name", where)
 				}
@@ -234,7 +218,7 @@ func (w *walker) walk(t reflect.Type, v reflect.Value, prefix string, index []in
 		}
 
 		if sf.Type.Kind() == reflect.Struct && sf.Type != timeType {
-			inner := depth // levels inside this struct; an unnamed embedded struct is flattened and adds none
+			inner := depth
 			if name != "" {
 				inner++
 				if inner > maxDepth {
@@ -267,7 +251,7 @@ func (w *walker) walk(t reflect.Type, v reflect.Value, prefix string, index []in
 				}
 			}
 			inside := pub
-			if kindOf(sf.Type) == kindFeature { // a feature is given as the answer for the request, not as its fields
+			if kindOf(sf.Type) == kindFeature {
 				inside = false
 			}
 			if err := w.walk(sf.Type, fv, key, idx, inner, next, inside, sec); err != nil {
@@ -279,7 +263,7 @@ func (w *walker) walk(t reflect.Type, v reflect.Value, prefix string, index []in
 		if _, ok := tag.opts["collapsed"]; ok {
 			return fmt.Errorf("tunables: field %s: collapsed is only for a group (a struct), the page folds those", key)
 		}
-		for k, val := range inherit { // the options of the Rule the set belongs to; its own come first
+		for k, val := range inherit {
 			if tag.opts == nil {
 				tag.opts = map[string]string{}
 			}
@@ -317,7 +301,6 @@ func (w *walker) walk(t reflect.Type, v reflect.Value, prefix string, index []in
 	return nil
 }
 
-// humanize makes a display name from a key segment: "max_items" -> "Max items".
 func humanize(s string) string {
 	s = strings.TrimSpace(strings.NewReplacer("_", " ", "-", " ").Replace(s))
 	if s == "" {
@@ -337,9 +320,6 @@ func join(prefix, name string) string {
 	return prefix + "." + name
 }
 
-// fieldName resolves the key segment of a field: `tune:"key:..."`, then the json tag, then yaml, then the
-// lower-cased Go name. An embedded struct with no name is flattened (empty name). `json:"-"` and `yaml:"-"`
-// skip the field.
 func fieldName(sf reflect.StructField, tag tune) (name string, skip bool) {
 	if k := tag.opts["key"]; k != "" {
 		return k, false
@@ -363,10 +343,8 @@ func fieldName(sf reflect.StructField, tag tune) (name string, skip bool) {
 	return strings.ToLower(sf.Name), false
 }
 
-// setMarker is implemented by Set[T] only: it is how a field of a set type is recognized.
 type setMarker interface{ setElem() reflect.Type }
 
-// scalarKind maps a Go type to the kind of a single value.
 func scalarKind(t reflect.Type) (string, error) {
 	switch k := t.Kind(); {
 	case k == reflect.Bool:
@@ -388,13 +366,11 @@ func scalarKind(t reflect.Type) (string, error) {
 func newField(sf reflect.StructField, key string, index []int, tag tune) (*field, error) {
 	typ := sf.Type
 	f := &field{key: key, index: index, typ: typ, name: tag.opts["name"], desc: tag.opts["desc"], source: tag.opts["source"]}
-	if typ.Kind() == reflect.Pointer && f.source != "" { // one entry or none
+	if typ.Kind() == reflect.Pointer && f.source != "" {
 		typ = typ.Elem()
 		f.typ, f.ptr = typ, true
 	}
 
-	// target is the field the value options (enum, min, max, precision) belong to: the field itself, or the
-	// item of a list or a set
 	target := f
 	if m, ok := reflect.Zero(typ).Interface().(setMarker); ok {
 		f.kind = kindSet
@@ -537,9 +513,8 @@ func newField(sf reflect.StructField, key string, index []int, tag tune) (*field
 	return f, nil
 }
 
-// read returns the canonical value of the field in fv.
 func (f *field) read(fv reflect.Value) any {
-	if f.ptr { // one entry or none: nil
+	if f.ptr {
 		if fv.IsNil() {
 			return nil
 		}
@@ -571,18 +546,17 @@ func (f *field) read(fv reflect.Value) any {
 		return fv.Uint()
 	case kindFloat:
 		x := fv.Float()
-		if f.typ.Kind() == reflect.Float32 { // 0.1 as float32 should read as 0.1, not 0.10000000149
+		if f.typ.Kind() == reflect.Float32 {
 			if y, err := strconv.ParseFloat(strconv.FormatFloat(x, 'g', -1, 32), 64); err == nil {
 				x = y
 			}
 		}
 		return x
-	default: // duration
+	default:
 		return time.Duration(fv.Int())
 	}
 }
 
-// write stores a canonical value (already validated) into fv.
 func (f *field) write(fv reflect.Value, v any) {
 	if f.ptr {
 		if v == nil {
@@ -636,7 +610,6 @@ func (f *field) write(fv reflect.Value, v any) {
 	}
 }
 
-// parseText parses a tag value ("10", "true", "500ms", "blue") into a canonical value.
 func (f *field) parseText(s string) (any, error) {
 	if f.collection() {
 		return f.parseTextList(s)
@@ -652,8 +625,6 @@ func (f *field) parseText(s string) (any, error) {
 	return f.parse(raw)
 }
 
-// parseTextList parses the default of a list or a set: a JSON array ([1,2,3], ["a","b"]), or the items
-// separated by commas (1,2,3).
 func (f *field) parseTextList(s string) (any, error) {
 	s = strings.TrimSpace(s)
 	if strings.HasPrefix(s, "[") {
@@ -682,8 +653,6 @@ func (f *field) parseTextList(s string) (any, error) {
 	return f.parse(raw)
 }
 
-// parseList validates a JSON array for a list or a set. Every item goes through the checks of the item
-// field; a set drops repeats and is kept sorted.
 func (f *field) parseList(raw json.RawMessage) (any, error) {
 	var items []json.RawMessage
 	if err := json.Unmarshal(raw, &items); err != nil {
@@ -726,7 +695,6 @@ func (f *field) checkLen(n int) error {
 	return nil
 }
 
-// cmpAny orders two canonical values of the same kind (and the items of a Set when it is written).
 func cmpAny(a, b any) int {
 	x, y := reflect.ValueOf(a), reflect.ValueOf(b)
 	switch x.Kind() {
@@ -751,7 +719,6 @@ func btoi(b bool) int {
 	return 0
 }
 
-// same reports whether two canonical values of this field are equal.
 func (f *field) same(a, b any) bool {
 	if f.collection() {
 		return slices.Equal(a.([]any), b.([]any))
@@ -759,10 +726,9 @@ func (f *field) same(a, b any) bool {
 	return a == b
 }
 
-// parse validates a JSON value for this field and returns it in canonical form.
 func (f *field) parse(raw json.RawMessage) (any, error) {
 	if s := strings.TrimSpace(string(raw)); s == "" || s == "null" {
-		if f.ptr && s == "null" { // nothing chosen
+		if f.ptr && s == "null" {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("expected %s", f.apiType())
@@ -818,9 +784,8 @@ func (f *field) parse(raw json.RawMessage) (any, error) {
 	return v, nil
 }
 
-// check validates a canonical value against enum and min/max.
 func (f *field) check(v any) error {
-	if v == nil { // a pointer with nothing chosen
+	if v == nil {
 		return nil
 	}
 	if f.collection() {
@@ -865,7 +830,6 @@ func (f *field) check(v any) error {
 	return nil
 }
 
-// display formats a canonical value or a min/max bound (float64) for messages.
 func display(f *field, v any) string {
 	if x, ok := v.(float64); ok && f.kind == kindDuration {
 		v = time.Duration(x)
@@ -873,7 +837,6 @@ func display(f *field, v any) string {
 	return fmt.Sprint(v)
 }
 
-// jsonValue converts a canonical value to what goes over the wire.
 func jsonValue(v any) any {
 	switch x := v.(type) {
 	case time.Duration:
@@ -888,7 +851,6 @@ func jsonValue(v any) any {
 	return v
 }
 
-// bound converts a min/max bound to what goes over the wire (nil when unset).
 func (f *field) bound(b *float64) any {
 	if b == nil {
 		return nil

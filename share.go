@@ -7,8 +7,6 @@ import (
 	"unsafe"
 )
 
-// murmur32 is MurmurHash3 (x86, 32 bits): the same hash for the same bytes in every language, which is what a share of
-// traffic is cut by, so that the same user falls on the same side in every service that asks.
 func murmur32[B ~string | ~[]byte](data B, seed uint32) uint32 {
 	const c1, c2 = 0xcc9e2d51, 0x1b873593
 	h := seed
@@ -52,16 +50,12 @@ func hashUint(n uint64, seed uint32) uint32 {
 	return murmur32(b[:], seed)
 }
 
-// seedOf is what a group cuts its share by: the same user is in the share of one group and out of another's, so the first
-// that every feature takes is not always the same people.
 func seedOf(feature, group string) uint32 {
 	return murmur32(group, murmur32(feature, 0))
 }
 
-// keyHash hashes the key of an info (the field tagged `target:"key"`); false when the info has none for this request.
 type keyHash func(info unsafe.Pointer, seed uint32) (uint32, bool)
 
-// keyHashOf reads the key field at the offset: a text or a whole number.
 func keyHashOf(t reflect.Type, off uintptr) keyHash {
 	switch t.Kind() {
 	case reflect.String:
@@ -85,7 +79,6 @@ func keyHashOf(t reflect.Type, off uintptr) keyHash {
 
 func validKeyType(t reflect.Type) bool { return keyHashOf(t, 0) != nil }
 
-// keyHashOfValue is the same for the key read by reflection (an info that cannot be read by offsets).
 func keyHashOfValue(v reflect.Value, seed uint32) (uint32, bool) {
 	switch v.Kind() {
 	case reflect.String:
@@ -102,9 +95,6 @@ func keyHashOfValue(v reflect.Value, seed uint32) (uint32, bool) {
 	return 0, false
 }
 
-// inShare reports whether a request is in the share of the traffic the group is for: all of it unless the group has a
-// Percent. The share is cut by the hash of the info's key, so that a user always falls on the same side, and a share that
-// grows only takes people in; with no key (or a group that is Random) it is the luck of each check.
 func (g *Group[T]) inShare(feature string, key func(seed uint32) (uint32, bool)) bool {
 	if g.Percent == nil || *g.Percent >= 100 {
 		return true
@@ -120,7 +110,6 @@ func (g *Group[T]) inShare(feature string, key func(seed uint32) (uint32, bool))
 	return rand.IntN(100) < *g.Percent
 }
 
-// infoKeysOf are the fields of an info that are tagged `target:"key"`: the one that says who the request is for.
 func infoKeysOf(t reflect.Type) []infoField {
 	var out []infoField
 	var walk func(t reflect.Type, path []int)
@@ -147,8 +136,6 @@ func infoKeysOf(t reflect.Type) []infoField {
 	return out
 }
 
-// compileKey makes the hash of the key of the info type (nil when it has none). ok is false when the key is behind an
-// embedded pointer, which an offset cannot follow.
 func compileKey(it reflect.Type) (key keyHash, ok bool, err error) {
 	keys := infoKeysOf(it)
 	if len(keys) == 0 {
@@ -164,7 +151,6 @@ func compileKey(it reflect.Type) (key keyHash, ok bool, err error) {
 	return keyHashOf(keys[0].field.Type, off), true, nil
 }
 
-// infoKeyValue is the key of an info that is read by reflection.
 func infoKeyValue(info any) (reflect.Value, bool) {
 	iv := reflect.ValueOf(info)
 	for iv.IsValid() && (iv.Kind() == reflect.Pointer || iv.Kind() == reflect.Interface) {

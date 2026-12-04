@@ -43,7 +43,6 @@ func TestParserReadsARequest(t *testing.T) {
 		t.Errorf("agent: %+v", info)
 	}
 
-	// the connection's address, unless a header of a proxy is trusted: and then only that one
 	spoof := map[string]string{"X-Real-IP": "93.86.1.1"}
 	if got := p.Parse(req("10.0.0.1:1", spoof)); got.Country != "" || got.IP != "10.0.0.1" {
 		t.Errorf("a header nobody was asked to trust is nothing: %+v", got)
@@ -58,7 +57,6 @@ func TestParserReadsARequest(t *testing.T) {
 	if got := p.Parse(req("[::ffff:93.86.1.1]:80", nil)); got.IP != "93.86.1.1" || got.Country != "rs" {
 		t.Errorf("an IPv4 in IPv6 clothes: %+v", got)
 	}
-	// no geo, no languages, nothing: empty, not a failure
 	empty := Parse(req("", nil))
 	if empty.IP != "" || empty.Country != "" || empty.Language != "" || len(empty.Languages) != 0 || empty.Browser != "chrome" {
 		t.Errorf("empty: %+v", empty)
@@ -80,7 +78,6 @@ func TestTheProvidersAreReplaceable(t *testing.T) {
 	if info.Country != "id" || info.City != "denpasar" || info.Browser != "my browser" || info.OS != "myos" || info.Device != "watch" || !slices.Equal(asked, []string{"1.2.3.4"}) {
 		t.Errorf("%+v %v", info, asked)
 	}
-	// a provider that is nil is the default one
 	if got := NewParser(WithUserAgent(nil)).Parse(r); got.Browser != "" && got.Browser == "my browser" {
 		t.Errorf("nil: %+v", got)
 	}
@@ -115,7 +112,7 @@ func TestAcceptedLanguages(t *testing.T) {
 		"fr;q=0, en":                   {"en"},
 		"EN-gb , uk;q=0.8, en;q=0.2":   {"en", "uk"},
 		"en;q=abc, de":                 {"en", "de"},
-		"de;q=0.5, fr;q=0.5, en;q=0.5": {"de", "fr", "en"}, // equal weights: as they come
+		"de;q=0.5, fr;q=0.5, en;q=0.5": {"de", "fr", "en"},
 		";q=0.9, , en":                 {"en"},
 	} {
 		if got := acceptedLanguages(in); !reflect.DeepEqual(got, want) {
@@ -124,15 +121,12 @@ func TestAcceptedLanguages(t *testing.T) {
 	}
 }
 
-// ---- the Rules, in a feature, in the settings ----
-
 type features struct {
 	Features struct {
 		Checkout tunables.Feature[Targeting] `json:"checkout" tune:"name:New checkout"`
 	} `json:"features"`
 }
 
-// one is the targeting of the only group of a feature (made when there is none yet)
 func one[T any](f *tunables.Feature[T]) *T {
 	if len(f.Groups) == 0 {
 		f.Groups = append(f.Groups, tunables.Group[T]{ID: "g"})
@@ -209,11 +203,9 @@ func TestExtendedByEmbedding(t *testing.T) {
 			t.Errorf("%+v must be off", bad)
 		}
 	}
-	// the info of the base only does not have what the new Rules are for: the program is told when it starts
 	if _, err := tunables.NewMatcher[myTargeting, Info](); err == nil || !strings.Contains(err.Error(), "Provider") {
 		t.Errorf("a mismatch: %v", err)
 	}
-	// the settings page has all of them in one feature
 	tn, err := tunables.New(struct {
 		F tunables.Feature[myTargeting] `json:"f"`
 	}{})
@@ -233,7 +225,7 @@ func TestExtendedByEmbedding(t *testing.T) {
 	for _, f := range out.Fields {
 		keys = append(keys, f.Key)
 	}
-	for _, f := range out.GroupSets[0].Fields { // the rules are in the groups: one place for all of them
+	for _, f := range out.GroupSets[0].Fields {
 		keys = append(keys, "f."+f.Key)
 	}
 	for _, want := range []string{"f.enabled", "f.country.include", "f.device.exclude", "f.provider.include", "f.users.exclude"} {
@@ -264,7 +256,7 @@ func TestTheListsTheRulesPickFrom(t *testing.T) {
 		Key, Source, UI, Item string
 		Custom                bool
 	}{}
-	for _, f := range out.GroupSets[0].Fields { // the rules of a group, by their keys in it
+	for _, f := range out.GroupSets[0].Fields {
 		by[f.Key] = f
 	}
 	for rule, want := range map[string]struct {
@@ -280,7 +272,7 @@ func TestTheListsTheRulesPickFrom(t *testing.T) {
 			}
 		}
 	}
-	if f := by["host.include"]; f.Source != "" || f.UI != "chips" { // typed
+	if f := by["host.include"]; f.Source != "" || f.UI != "chips" {
 		t.Errorf("host: %+v", f)
 	}
 
@@ -301,7 +293,6 @@ func TestTheListsTheRulesPickFrom(t *testing.T) {
 		t.Errorf("devices: %s", body)
 	}
 
-	// a code the list does not have: a country may be added by hand (custom), a device may not
 	if w := do(h, "PUT", "/values/features.checkout.groups", `{"value":[{"id":"a","targeting":{"country":{"include":["rs","zz"]}}}]}`); w.Code != 200 {
 		t.Errorf("custom: %d %s", w.Code, w.Body)
 	}
@@ -312,7 +303,6 @@ func TestTheListsTheRulesPickFrom(t *testing.T) {
 		t.Errorf("a device of the list: %d %s", w.Code, w.Body)
 	}
 
-	// a source of the program's own under the same name replaces the list
 	own, err := tunables.New(features{}, tunables.WithSource("devices", tunables.StaticSource([]tunables.Item[string]{{ID: "watch", Name: "Watch"}})))
 	if err != nil {
 		t.Fatal(err)
@@ -326,7 +316,6 @@ func TestTheListsAreSane(t *testing.T) {
 	has := func(list []tunables.Item[string], id string) bool {
 		return slices.ContainsFunc(list, func(i tunables.Item[string]) bool { return i.ID == id })
 	}
-	// what the parser says of ordinary browsers is in the lists of the browsers and the systems
 	browsers := namedList("Chrome", "Firefox", "Safari", "Edge", "Opera")
 	for _, ua := range []string{
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
@@ -339,7 +328,6 @@ func TestTheListsAreSane(t *testing.T) {
 }
 
 func TestTheStandardListsCanBeAddedTo(t *testing.T) {
-	// a program that has a browser that the list does not: the list and its own, together, under the same name
 	tn, err := tunables.New(features{},
 		tunables.WithSource("browsers", tunables.CombineSources(Browsers(), tunables.StaticSource([]tunables.Item[string]{{ID: "yandex browser", Name: "Yandex Browser"}}))))
 	if err != nil {
@@ -350,7 +338,6 @@ func TestTheStandardListsCanBeAddedTo(t *testing.T) {
 	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, "Yandex Browser") || !strings.Contains(body, `"id":"chrome"`) {
 		t.Errorf("browsers: %d %s", w.Code, body)
 	}
-	// both can be chosen
 	if w := do(h, "PUT", "/values/features.checkout.groups", `{"value":[{"id":"a","targeting":{"browser":{"include":["yandex browser","chrome"]}}}]}`); w.Code != 200 {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}

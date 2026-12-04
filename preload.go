@@ -6,12 +6,8 @@ import (
 	"time"
 )
 
-// preloadTimeout is how long the page waits for the sources to name what the settings hold: past it the page asks for itself.
 const preloadTimeout = 2 * time.Second
 
-// itemsPayload is the entries behind the ids that the settings hold now (in the fields, and in the groups of the features), by
-// source: what the page shows for them, put into the page so that it makes no request for each. A source that does not answer
-// in time is left out, and the page asks it as it would have.
 func (c *core) itemsPayload(s *snapshot) map[string][]sourceItem {
 	ids := map[string][]any{}
 	seen := map[string]map[any]bool{}

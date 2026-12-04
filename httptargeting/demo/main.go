@@ -1,7 +1,3 @@
-// Demo: `go run .` in this directory (it is a module of its own, to use the integrations), open http://127.0.0.1:6767/#/features,
-// turn a feature on, add a targeting and Save; the countries are the ISO lists, or those of a geo database file when MMDB=file.mmdb
-// is set (then the regions and the cities are its too). Then GET http://127.0.0.1:6767/try (with a header or two: -A "<a User-Agent>" -H "Accept-Language: sr") says what is on for
-// the request.
 package main
 
 import (
@@ -18,8 +14,6 @@ import (
 	"github.com/nikulex/gotunables/webui"
 )
 
-// MyTargeting adds what only this program knows to the targeting of a web request; MyInfo is what it says about a request, and
-// has a field of the same name for each Rule.
 type MyTargeting struct {
 	httptargeting.Targeting
 	Provider tunables.Rule[string] `json:"provider" tune:"name:Account provider; enum:google,telegram,email"`
@@ -38,7 +32,6 @@ type Config struct {
 }
 
 func main() {
-	// The lists the rules pick from, and where an address is: a geo database file of yours, or the ISO lists and a table of one.
 	sources, geo := iso.Sources(), httptargeting.GeoLocator(httptargeting.GeoFunc(func(ip netip.Addr) httptargeting.Geo {
 		if ip.IsLoopback() {
 			return httptargeting.Geo{Country: "RS", Region: "Vojvodina", City: "Novi Sad"}
@@ -59,7 +52,6 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// Once, at the start: the targeting and the info are checked against each other, and the checks are made.
 	base, err := tunables.NewMatcher[httptargeting.Targeting, httptargeting.Info]()
 	if err != nil {
 		log.Fatal(err)

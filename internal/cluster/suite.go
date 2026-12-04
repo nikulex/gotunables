@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// Run is what any way of keeping instances in step has to do. fresh gives an empty cluster.
 func Run(t *testing.T, fresh func(t *testing.T) *Cluster) {
 	boot := func(t *testing.T) (*Cluster, []*Instance) {
 		c := fresh(t)
@@ -29,7 +28,7 @@ func Run(t *testing.T, fresh func(t *testing.T) *Cluster) {
 		c.Everywhere("open", "false")
 		c.Everywhere("admins", "[1,3]")
 		c.Everywhere("origins", `["z"]`)
-		c.Eventually(func() error { // what the program reads, not only what the API tells
+		c.Eventually(func() error {
 			for _, i := range all {
 				if s := i.Live.Get(); s.Limit != 102 || s.Title != "market" || s.Open || !s.Admins.Has(3) {
 					return fmt.Errorf("%s: Get() is behind: %+v", i.Name, s)

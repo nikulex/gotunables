@@ -36,7 +36,6 @@ func TestDiscovery(t *testing.T) {
 	}
 }
 
-// against a real Consul: TUNABLES_CONSUL, TUNABLES_CONSUL_TOKEN, TUNABLES_CONSUL_WANT (the URLs of the service "shop")
 func TestRealConsul(t *testing.T) {
 	address := os.Getenv("TUNABLES_CONSUL")
 	if address == "" {

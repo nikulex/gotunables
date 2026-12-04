@@ -12,7 +12,6 @@ import (
 // typed come first, then the rest, in the order of the list), pages as it is asked, and finds by id.
 func StaticSource[ID comparable](items []Item[ID]) DataSource[ID] {
 	byID := make(map[ID]Item[ID], len(items))
-	// the lower case of each, made once: a list can be long (the cities of a geo database), and a search runs as someone types
 	type entry struct {
 		item     Item[ID]
 		name, id string
@@ -27,7 +26,7 @@ func StaticSource[ID comparable](items []Item[ID]) DataSource[ID] {
 			q := strings.ToLower(strings.TrimSpace(query))
 			type hit struct {
 				item  Item[ID]
-				score int // 0: the id is what was typed, 1: a name that starts with it, 2: contains it
+				score int
 			}
 			var hits []hit
 			for _, e := range entries {
@@ -78,7 +77,7 @@ func CombineSources[ID comparable](sources ...DataSource[ID]) DataSource[ID] {
 			seen := map[ID]bool{}
 			var all []Item[ID]
 			for _, s := range sources {
-				found, err := s.top(ctx, query, offset+limit) // what a page needs of it, from the top
+				found, err := s.top(ctx, query, offset+limit)
 				if err != nil {
 					return nil, err
 				}
@@ -118,10 +117,6 @@ func CombineSources[ID comparable](sources ...DataSource[ID]) DataSource[ID] {
 	}
 }
 
-// A source can be registered for every program that imports a package: a field refers to it by `tune:"source:name"`
-// and needs no WithSource. A package built on tunables (the httptargeting module has the lists of countries, languages,
-// browsers) registers its sources when it is imported. A source registered by the program with WithSource under the same
-// name is used instead.
 var (
 	registeredMu      sync.RWMutex
 	registeredSources = map[string]func() *source{}

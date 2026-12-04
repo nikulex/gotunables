@@ -17,7 +17,6 @@ import (
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
-// a cluster, and a hub in front of it that finds its instances (and one address where nothing listens)
 func start(t *testing.T, appToken string, opts ...Option) (*cluster.Cluster, string) {
 	found := func(c *cluster.Cluster) peers.DiscoveryFunc {
 		return func(context.Context) ([]string, error) { return c.URLs(), nil }
@@ -79,9 +78,8 @@ func TestAChangeThroughTheHubReachesEveryInstance(t *testing.T) {
 	res, body = ask(t, http.MethodGet, url+"/shop/schema", "")
 	want(t, http.StatusOK, res, body)
 	res, body = ask(t, http.MethodGet, url+"/shop/schema", "", "If-None-Match", res.Header.Get("ETag"))
-	want(t, http.StatusNotModified, res, body) // the same instance is asked again
+	want(t, http.StatusNotModified, res, body)
 
-	// the instances go one by one: the hub turns to the one that runs
 	c.Stop(a)
 	res, body = ask(t, http.MethodPut, url+"/shop/values/limit", `{"value": 43}`)
 	want(t, http.StatusOK, res, body)
@@ -91,7 +89,7 @@ func TestAChangeThroughTheHubReachesEveryInstance(t *testing.T) {
 	want(t, http.StatusOK, res, body)
 	c.Everywhere("limit", "10")
 
-	res, body = ask(t, http.MethodPut, url+"/shop/values/limit", `{"value": 5000}`) // the app checks, not the hub
+	res, body = ask(t, http.MethodPut, url+"/shop/values/limit", `{"value": 5000}`)
 	want(t, http.StatusBadRequest, res, body)
 
 	c.Stop(c.Instances()[0])

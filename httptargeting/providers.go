@@ -59,7 +59,7 @@ func (f UserAgentFunc) Parse(userAgent string) UserAgent { return f(userAgent) }
 var DefaultUserAgentParser UserAgentParser = UserAgentFunc(func(s string) UserAgent {
 	p := useragent.Parse(s)
 	out := UserAgent{Browser: strings.ToLower(p.Name), OS: strings.ToLower(p.OS)}
-	switch { // a bot first: a crawler says it is a Chrome
+	switch {
 	case p.Bot:
 		out.Device = "bot"
 	case p.Tablet:

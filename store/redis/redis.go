@@ -42,8 +42,6 @@ type backend struct {
 	key    string
 }
 
-// put writes the value if it is still the one expected (empty: there is none), and tells the others. The value is its
-// own version.
 var put = goredis.NewScript(`
 local now = redis.call('GET', KEYS[1])
 if (now or '') ~= ARGV[1] then return 0 end
@@ -84,7 +82,6 @@ func (b backend) Listen(ctx context.Context, ready, changed func()) (err error) 
 		return fmt.Errorf("subscribe: %w", err)
 	}
 	ready()
-	// the client connects and subscribes again by itself, and says so
 	events := sub.ChannelWithSubscriptions()
 	for {
 		select {

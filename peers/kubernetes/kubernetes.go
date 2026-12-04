@@ -27,7 +27,6 @@ import (
 	"github.com/nikulex/gotunables/peers"
 )
 
-// where a pod finds what it asks the API with
 const account = "/var/run/secrets/kubernetes.io/serviceaccount"
 
 const timeout = 3 * time.Second
@@ -68,7 +67,7 @@ type slice struct {
 	Endpoints []struct {
 		Addresses  []string `json:"addresses"`
 		Conditions struct {
-			Ready *bool `json:"ready"` // not said means ready
+			Ready *bool `json:"ready"`
 		} `json:"conditions"`
 	} `json:"endpoints"`
 }
@@ -80,13 +79,13 @@ func Discovery(service string, opts ...Option) peers.Discovery {
 		opt(&o)
 	}
 	var mu sync.Mutex
-	var inside *http.Client // trusts the certificate of the cluster; made once
+	var inside *http.Client
 	cluster := func() (api, token string, client *http.Client, err error) {
 		host, port := os.Getenv("KUBERNETES_SERVICE_HOST"), os.Getenv("KUBERNETES_SERVICE_PORT")
 		if host == "" || port == "" {
 			return "", "", nil, errors.New("not in a Kubernetes cluster: see WithAPI")
 		}
-		secret, err := read("token") // read every time: it is replaced now and then
+		secret, err := read("token")
 		if err != nil {
 			return "", "", nil, err
 		}

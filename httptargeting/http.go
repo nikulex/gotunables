@@ -83,7 +83,7 @@ func (h *Parser) Parse(r *http.Request) Info {
 
 	ip, ok := netip.Addr{}, false
 	if h.ipHeader != "" {
-		ip, ok = parseIP(r.Header.Get(h.ipHeader)) // a header that is not an address is as if there were none
+		ip, ok = parseIP(r.Header.Get(h.ipHeader))
 	}
 	if !ok {
 		ip, ok = parseIP(r.RemoteAddr)
@@ -112,7 +112,6 @@ func hostOnly(h string) string {
 	return h
 }
 
-// parseIP reads an address from "1.2.3.4", "1.2.3.4:5678", "[::1]:80" or a list of them (the first one: X-Forwarded-For).
 func parseIP(s string) (netip.Addr, bool) {
 	s, _, _ = strings.Cut(s, ",")
 	s = strings.TrimSpace(s)
@@ -125,8 +124,6 @@ func parseIP(s string) (netip.Addr, bool) {
 	return netip.Addr{}, false
 }
 
-// acceptedLanguages are the languages of an Accept-Language header by their weight, without the region ("en-US" is "en")
-// and without repeats.
 func acceptedLanguages(header string) []string {
 	type lang struct {
 		code string
@@ -151,7 +148,6 @@ func acceptedLanguages(header string) []string {
 		}
 		langs = append(langs, lang{code, q})
 	}
-	// stable by weight: the order in the header decides between equal ones
 	for i := 1; i < len(langs); i++ {
 		for j := i; j > 0 && langs[j].q > langs[j-1].q; j-- {
 			langs[j], langs[j-1] = langs[j-1], langs[j]

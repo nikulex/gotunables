@@ -1,10 +1,5 @@
 //go:build ignore
 
-// fetch takes the settings page of a release of tuneboard into index.html and writes down which it is (version.go). The
-// release is taken as a Go module, so its checksum is checked and GOPROXY holds:
-//
-//	go run fetch.go v0.1.1                                 # a tag of tuneboard
-//	go run fetch.go ../../tuneboard/embed/index.html       # a file, to try a change out: the tests fail until a tag is taken
 package main
 
 import (
@@ -47,7 +42,6 @@ func main() {
 	}
 }
 
-// download puts the tag of tuneboard into the module cache and tells where.
 func download(version string) (string, error) {
 	cmd := exec.Command("go", "mod", "download", "-json", module+"@"+version)
 	cmd.Env = append(os.Environ(), "GOWORK=off")

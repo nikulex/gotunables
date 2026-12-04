@@ -14,10 +14,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// The settings are written as YAML that a person can read and edit in Consul. It is JSON in another dress: the names of
-// the keys, the sets and the types with a form of their own are those of encoding/json, and a value saved as JSON is
-// read too. Durations are written as "500ms" (a number is nanoseconds).
-
 var durationType = reflect.TypeFor[time.Duration]()
 
 func marshalYAML(v any) ([]byte, error) {
@@ -26,7 +22,7 @@ func marshalYAML(v any) ([]byte, error) {
 		return nil, err
 	}
 	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil { // JSON is YAML; this keeps the order of the keys
+	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, err
 	}
 	block(&doc)
@@ -51,7 +47,7 @@ func unmarshalYAML(data []byte, dst any) error {
 		return err
 	}
 	if doc.Kind == 0 {
-		return nil // nothing but comments
+		return nil
 	}
 	if err := walk(reflect.TypeOf(dst), &doc, readTyped); err != nil {
 		return err
@@ -67,7 +63,6 @@ func unmarshalYAML(data []byte, dst any) error {
 	return json.Unmarshal(b, dst)
 }
 
-// block drops the style the JSON had: one key a line, quotes only where needed.
 func block(n *yaml.Node) {
 	n.Style = 0
 	if n.Kind == yaml.ScalarNode && n.Tag == "!!str" && strings.Contains(n.Value, "\n") {
@@ -89,7 +84,6 @@ func writeDuration(t reflect.Type, n *yaml.Node) error {
 	return nil
 }
 
-// readTyped helps what a person wrote: a duration as text, and a string that looks like something else.
 func readTyped(t reflect.Type, n *yaml.Node) error {
 	switch {
 	case t == durationType && n.Tag == "!!str":
@@ -109,7 +103,6 @@ var (
 	textMarshaler = reflect.TypeFor[encoding.TextMarshaler]()
 )
 
-// walk goes through the document along the type it is of, and calls scalar for every plain value.
 func walk(t reflect.Type, n *yaml.Node, scalar func(reflect.Type, *yaml.Node) error) error {
 	if n.Kind == yaml.DocumentNode {
 		return walk(t, n.Content[0], scalar)
@@ -130,7 +123,7 @@ func walk(t reflect.Type, n *yaml.Node, scalar func(reflect.Type, *yaml.Node) er
 		switch {
 		case t.Kind() == reflect.Slice || t.Kind() == reflect.Array:
 			elem = t.Elem()
-		case t.Kind() == reflect.Map: // a Set is written as a list of its keys
+		case t.Kind() == reflect.Map:
 			elem = t.Key()
 		default:
 			return nil
@@ -163,7 +156,6 @@ func walk(t reflect.Type, n *yaml.Node, scalar func(reflect.Type, *yaml.Node) er
 	return nil
 }
 
-// field is the type of what encoding/json keeps under the name; nil when there is none.
 func field(t reflect.Type, name string) reflect.Type {
 	for _, f := range reflect.VisibleFields(t) {
 		tag, _, _ := strings.Cut(f.Tag.Get("json"), ",")
@@ -180,7 +172,6 @@ func field(t reflect.Type, name string) reflect.Type {
 	return nil
 }
 
-// plain is the document as encoding/json would write it. A date stays the text it was.
 func plain(n *yaml.Node, depth int) (any, error) {
 	if depth > 100 {
 		return nil, errors.New("the document nests too deep")

@@ -10,15 +10,10 @@ import (
 )
 
 const (
-	// down is how long the server stays away.
-	down = 10 * time.Second
-	// recovery is how long it may take to be back at work: it includes the start of the server and the longest wait
-	// before a watching is taken up again.
+	down     = 10 * time.Second
 	recovery = 90 * time.Second
 )
 
-// Outage is what the instances have to do when the server of their store goes away and comes back. TUNABLES_STOP and
-// TUNABLES_START are the shell commands that do it, e.g. "docker stop name"; skipped without them.
 func Outage(t *testing.T, fresh func(t *testing.T) *Cluster) {
 	stop, start := os.Getenv("TUNABLES_STOP"), os.Getenv("TUNABLES_START")
 	if stop == "" || start == "" {
@@ -37,7 +32,7 @@ func Outage(t *testing.T, fresh func(t *testing.T) *Cluster) {
 
 	run(stop)
 	started := false
-	t.Cleanup(func() { // the next test needs the server
+	t.Cleanup(func() {
 		if !started {
 			run(start)
 		}
@@ -55,7 +50,6 @@ func Outage(t *testing.T, fresh func(t *testing.T) *Cluster) {
 	started = true
 	back := time.Now()
 
-	// written as soon as the server takes it, likely before every instance watches again
 	c.within(recovery, func() error { return c.TryPut(all[1], "limit", 13) })
 	t.Logf("a change is saved %v after the start", time.Since(back).Round(100*time.Millisecond))
 	c.within(recovery, func() error { return c.all("limit", "13") })

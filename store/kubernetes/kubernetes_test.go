@@ -12,8 +12,6 @@ import (
 	"github.com/nikulex/gotunables/internal/kv/kvtest"
 )
 
-// Runs against a real cluster: TUNABLES_KUBE_API=https://host:6443, _TOKEN and _CA (a file), in the namespace
-// default, go test ./...
 func TestStore(t *testing.T) {
 	api := os.Getenv("TUNABLES_KUBE_API")
 	if api == "" {

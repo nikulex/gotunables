@@ -1,4 +1,3 @@
-// Package kvtest is what every store on a key-value place has to do, run against the real one.
 package kvtest
 
 import (
@@ -10,14 +9,12 @@ import (
 	"github.com/nikulex/gotunables/internal/cluster"
 )
 
-// Store is a store of an app.
 type Store interface {
 	tunables.Store
 	tunables.Watcher
 	tunables.Updater
 }
 
-// Open gives a store on the same document, as one more instance of the app has.
 type Open func() Store
 
 type config struct {
@@ -25,7 +22,6 @@ type config struct {
 	B string `json:"b"`
 }
 
-// Run checks a kind of store; fresh makes a new, empty document.
 func Run(t *testing.T, fresh func(t *testing.T) Open) {
 	t.Run("nothing saved keeps the defaults, saved is read back", func(t *testing.T) {
 		open := fresh(t)
@@ -36,7 +32,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Open) {
 		if got != (config{5, "x"}) {
 			t.Fatalf("nothing saved: %+v", got)
 		}
-		for _, a := range []int{1, 2} { // the first write and one over it
+		for _, a := range []int{1, 2} {
 			if err := open().Save(&config{A: a, B: "saved"}); err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +86,7 @@ func Run(t *testing.T, fresh func(t *testing.T) Open) {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Second)
-		for len(told) > 0 { // the news of an own write may overtake its answer: reading again is all it costs
+		for len(told) > 0 {
 			<-told
 		}
 		if err := a.Save(&config{A: 2}); err != nil {

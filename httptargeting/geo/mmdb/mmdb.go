@@ -32,7 +32,7 @@ import (
 type Database struct {
 	r *maxminddb.Reader
 
-	mu        sync.Mutex // the lists are made when they are first asked for, once
+	mu        sync.Mutex
 	countries tunables.DataSource[string]
 	regions   tunables.DataSource[string]
 	cities    tunables.DataSource[string]
@@ -50,7 +50,6 @@ func Open(path string) (*Database, error) {
 // Close closes the file. The database is not for use after it.
 func (d *Database) Close() error { return d.r.Close() }
 
-// record is the part of an entry of the database that is read: the rest is skipped.
 type record struct {
 	Country struct {
 		ISOCode string `maxminddb:"iso_code"`
@@ -118,7 +117,6 @@ func (d *Database) Sources() []tunables.Option {
 	}
 }
 
-// source is a data source that reads the file when it is first used.
 func (d *Database) source(list func() tunables.DataSource[string]) tunables.DataSource[string] {
 	return tunables.DataSource[string]{
 		Search: func(ctx context.Context, query string, limit, offset int) ([]tunables.Item[string], error) {
@@ -136,15 +134,14 @@ func (d *Database) source(list func() tunables.DataSource[string]) tunables.Data
 	}
 }
 
-// load reads the regions and the cities of the whole file, once (a failure is tried again the next time).
 func (d *Database) load() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.countries.Search != nil {
 		return nil
 	}
-	countries, regions, cities := map[string]string{}, newPlaces(), newPlaces() // a country: its code, its name
-	seen := map[uintptr]bool{}                                                  // many networks share one entry: it is read once
+	countries, regions, cities := map[string]string{}, newPlaces(), newPlaces()
+	seen := map[uintptr]bool{}
 	for res := range d.r.Networks() {
 		if err := res.Err(); err != nil {
 			return fmt.Errorf("mmdb: %w", err)
@@ -168,7 +165,6 @@ func (d *Database) load() error {
 	return nil
 }
 
-// places are names with the countries that have them.
 type places map[string]*place
 
 type place struct {
@@ -193,7 +189,6 @@ func (p places) add(name, country string) {
 	}
 }
 
-// items are the places by name, in the order of the names; the id is the name in lower case, as the parser gives it.
 func (p places) items() []tunables.Item[string] {
 	out := make([]tunables.Item[string], 0, len(p))
 	for id, pl := range p {
@@ -210,7 +205,6 @@ func (p places) items() []tunables.Item[string] {
 	return out
 }
 
-// countryItems are the countries by their names (a code the file has no name for is named by the code).
 func countryItems(byCode map[string]string) []tunables.Item[string] {
 	out := make([]tunables.Item[string], 0, len(byCode))
 	for code, name := range byCode {

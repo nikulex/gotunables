@@ -1,5 +1,3 @@
-// Demo of one app with the settings embedded in it, kept in a JSON file: `go run ./embedded` in demo, open http://127.0.0.1:6767/ and change a value; the terminal prints the new config.
-// The same address can be added to tuneboard as a source: its page and this one show and change the same settings.
 package main
 
 import (
@@ -22,8 +20,6 @@ import (
 	"github.com/nikulex/gotunables/webui"
 )
 
-// The key of a field comes from its json (or yaml) tag, everything else is one `tune` tag.
-// `ui:` picks the component; without it a type has a default (bool: switch, enum: select, number: counter...).
 type Features struct {
 	Maintenance bool   `json:"maintenance" tune:"name:Maintenance mode; desc:Show the maintenance banner"`
 	Banner      string `json:"banner" tune:"ui:textarea; default:We will be back soon"`
@@ -46,7 +42,6 @@ type Features struct {
 		Ratios  []float32            `json:"ratios" tune:"desc:Weights; min:0; max:1; precision:2; default:0.25,0.5"`
 	} `json:"access" tune:"desc:Lists and sets"`
 
-	// The people are picked by name from a data source: the setting holds only their ids.
 	People struct {
 		Owner     *int              `json:"owner" tune:"source:people; desc:One person, or nobody"`
 		Reviewers tunables.Set[int] `json:"reviewers" tune:"source:people; desc:Any number of people; maxlen:6; default:1,3"`
@@ -54,7 +49,6 @@ type Features struct {
 		Rotation  []int             `json:"rotation" tune:"source:people; custom:true; desc:The same person may come twice, the order matters. An id that is not in the list can be added too"`
 	} `json:"people" tune:"name:People; desc:Picked from a data source: the users of dummyjson.com"`
 
-	// A feature is on or off, and when it is on, only for those the targeting lets in. The info of a request says who they are.
 	Features struct {
 		NewCheckout tunables.Feature[BaseTargeting] `json:"new_checkout" tune:"name:New checkout; desc:The targeting of the program: where from, what language"`
 		Beta        tunables.Feature[MyTargeting]   `json:"beta" tune:"name:Beta; desc:The same, and the account provider and the people that only this program knows (embedded)"`
@@ -71,14 +65,11 @@ type Features struct {
 	} `yaml:"retry"`
 }
 
-// The targeting of a feature is a struct of Rules, and what it is checked against (the info) is a struct with a field of the
-// same name for each Rule. The httptargeting package (a module of its own) has the ready ones for a web request.
 type BaseTargeting struct {
 	Country   tunables.Rule[string] `json:"country" tune:"name:Country; desc:Where from; enum:rs,ua,us,id,de"`
 	Languages tunables.Rule[string] `json:"languages" tune:"name:Languages; desc:One of them has to be in; enum:en,sr,uk,ru,de"`
 }
 
-// MyTargeting adds what only this program knows.
 type MyTargeting struct {
 	Provider      tunables.Rule[string] `json:"provider" tune:"name:Account provider; enum:google,telegram,email"`
 	UserID        tunables.Rule[int]    `json:"users" tune:"name:People; source:people; custom:true"`
@@ -119,7 +110,6 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// Your app just reads the struct; here we print it whenever it changes.
 	go func() {
 		last := *t.Get()
 		log.Printf("%+v", last)
@@ -131,8 +121,6 @@ func main() {
 		}
 	}()
 
-	// A Matcher is made once for each targeting and the info it is checked against, at the start: it finds out whether they go
-	// together (a Rule that finds nothing in the info would silently do nothing), and then checks without reflection.
 	base, err := tunables.NewMatcher[BaseTargeting, BaseInfo]()
 	if err != nil {
 		log.Fatal(err)
@@ -144,7 +132,6 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/", t.Handler())
-	// what is on for the one who asks: /try?country=rs&lang=en,sr&provider=google&user=3
 	mux.HandleFunc("GET /try", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		info := BaseInfo{Country: q.Get("country")}
@@ -165,9 +152,6 @@ func main() {
 	log.Fatal(http.ListenAndServe(*address, mux))
 }
 
-// byToken reads a source that takes an offset as one that takes a token, as an API that has no offset would be: the token is an
-// opaque text (here it holds the place to go on from, which is all a cursor is) and the page after it is known by the entry that
-// is one more than the page.
 func byToken(ds tunables.DataSource[int]) tunables.DataSource[int] {
 	return tunables.DataSource[int]{
 		SearchToken: func(ctx context.Context, query string, limit int, token string) (tunables.Page[int], error) {
@@ -192,8 +176,6 @@ func byToken(ds tunables.DataSource[int]) tunables.DataSource[int] {
 	}
 }
 
-// people is a data source over a public test API (https://dummyjson.com/users: 208 made-up users with pictures).
-// Search asks the API's own search; Get takes the entries from the whole list, read once.
 func people() tunables.DataSource[int] {
 	const base = "https://dummyjson.com/users"
 	client := &http.Client{Timeout: 4 * time.Second}
@@ -227,7 +209,6 @@ func people() tunables.DataSource[int] {
 		}
 		return items, nil
 	}
-	// the test API limits how often it is asked (429): an answer is kept for a minute
 	type cached struct {
 		at    time.Time
 		items []tunables.Item[int]

@@ -9,7 +9,6 @@ import (
 	"github.com/nikulex/gotunables/internal/kv/kvtest"
 )
 
-// Runs against a real Consul: TUNABLES_CONSUL=http://127.0.0.1:8500 (and TUNABLES_CONSUL_TOKEN) go test ./...
 func TestStore(t *testing.T) {
 	address := os.Getenv("TUNABLES_CONSUL")
 	if address == "" {

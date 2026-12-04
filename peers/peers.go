@@ -35,7 +35,7 @@ import (
 
 const (
 	defaultInterval = 10 * time.Second
-	timeout         = 3 * time.Second // of one exchange with one instance
+	timeout         = 3 * time.Second
 	maxBody         = 4 << 20
 )
 
@@ -45,16 +45,16 @@ type Store struct {
 	token    string
 	client   *http.Client
 	interval time.Duration
-	file     tunables.Store // nil: in memory
+	file     tunables.Store
 	log      *slog.Logger
 	node     string
 
 	mu      sync.Mutex
 	entries entries
-	clock   int64 // the latest time seen: a change made here is after everything that was known here
+	clock   int64
 
-	changed chan struct{} // something came from another instance
-	dirty   chan struct{} // something was changed here
+	changed chan struct{}
+	dirty   chan struct{}
 }
 
 // Option configures New.
@@ -128,7 +128,6 @@ func (s *Store) Save(src any) error {
 	return s.keep(held, after)
 }
 
-// keep stamps what differs, writes it down and has it sent. s.mu is held.
 func (s *Store) keep(before, after map[string]json.RawMessage) error {
 	next := maps.Clone(s.entries)
 	now := max(time.Now().UnixNano(), s.clock+1)
@@ -157,14 +156,13 @@ func (s *Store) write(es entries) error {
 	return s.file.Save(&es)
 }
 
-// merge takes from another instance the settings that are later than the ones held.
 func (s *Store) merge(in entries) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := maps.Clone(s.entries)
 	changed := false
 	for k, e := range in {
-		var v bytes.Buffer // the same bytes as encode gives, whatever the way it came
+		var v bytes.Buffer
 		if err := json.Compact(&v, e.Value); err != nil {
 			return fmt.Errorf("peers: the value of %q: %w", k, err)
 		}
@@ -181,13 +179,13 @@ func (s *Store) merge(in entries) error {
 	}
 	s.entries = next
 	signal(s.changed)
-	return s.write(next) // after the settings are taken: they are good even when the disk is not
+	return s.write(next)
 }
 
 func signal(ch chan struct{}) {
 	select {
 	case ch <- struct{}{}:
-	default: // one is waiting already
+	default:
 	}
 }
 
@@ -203,11 +201,11 @@ func (s *Store) Watch(onChange func()) (stop func(), err error) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	s.round(ctx) // before the first Load, so the program starts with the current settings
+	s.round(ctx)
 
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { // sends
+	go func() {
 		defer wg.Done()
 		tick := time.NewTicker(s.interval)
 		defer tick.Stop()
@@ -221,7 +219,7 @@ func (s *Store) Watch(onChange func()) (stop func(), err error) {
 			s.round(ctx)
 		}
 	}()
-	go func() { // tells: apart from the sending, so a slow instance does not hold back what came
+	go func() {
 		defer wg.Done()
 		for {
 			select {
@@ -238,7 +236,6 @@ func (s *Store) Watch(onChange func()) (stop func(), err error) {
 	}, nil
 }
 
-// round exchanges with every instance. One that cannot be reached is left for the next round.
 func (s *Store) round(ctx context.Context) {
 	find, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -262,7 +259,6 @@ func (s *Store) round(ctx context.Context) {
 	wg.Wait()
 }
 
-// message is what two instances send each other.
 type message struct {
 	Entries entries `json:"entries"`
 }
@@ -273,7 +269,6 @@ func (s *Store) message() ([]byte, error) {
 	return json.Marshal(message{s.entries})
 }
 
-// exchange gives an instance what is held here and takes what it holds after that.
 func (s *Store) exchange(ctx context.Context, base string) (err error) {
 	body, err := s.message()
 	if err != nil {

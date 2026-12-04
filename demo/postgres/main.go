@@ -1,5 +1,3 @@
-// One instance of an app that keeps its settings in Postgres. Every instance is started by hand: see README.md. The
-// settings are in the row "tunables-demo" of tunables.settings.
 package main
 
 import (
@@ -9,7 +7,7 @@ import (
 	"net/http"
 	"os"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
+	_ "github.com/jackc/pgx/v5/stdlib"
 	tunables "github.com/nikulex/gotunables"
 	"github.com/nikulex/gotunables/store/pg"
 	"github.com/nikulex/gotunables/webui"

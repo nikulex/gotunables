@@ -16,7 +16,6 @@ func TestThePageIsThatOfARelease(t *testing.T) {
 	}
 }
 
-// Servers that host the page fill these places: they are part of what the page gives them.
 func TestThePlacesAServerFills(t *testing.T) {
 	for _, place := range []string{`<title>tunables</title>`, `<span class="bar-title" id="name">tunables</span>`, `<h1 class="hero-title" id="heroName">tunables</h1>`, `<p class="hero-desc" id="desc"></p>`, `<script type="application/json" id="boot">null</script>`, `<script type="application/json" id="host-data">null</script>`, "<style>", "</style>"} {
 		if n := bytes.Count(HTML, []byte(place)); n != 1 {

@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// a file as a Store that several processes change at once
 type lockedStore struct {
 	Store
 	mu *sync.Mutex
@@ -98,7 +97,6 @@ func TestOfTwoWritesOverOneRevisionOneWins(t *testing.T) {
 			if won != 1 {
 				t.Fatalf("%d writes won: %v", won, statuses)
 			}
-			// the one that was refused has what was saved at its next read
 			for server := range servers {
 				status, _ := call(server, http.MethodPut, "/values/limit", `{"value": 50, "rev": "stale"}`)
 				if status != http.StatusConflict {

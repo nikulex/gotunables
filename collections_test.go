@@ -83,19 +83,19 @@ func TestCollectionsSetValidateAndNeverShareMemory(t *testing.T) {
 		key string
 		val any
 	}{
-		{"admins", []int64{0}},                       // below min 1, item 1
-		{"admins", []string{"x"}},                    // not numbers
-		{"admins", 5},                                // not a list
-		{"admins", nil},                              // null
-		{"tags", []string{"a", "b", "c", "d", "e"}},  // maxlen 4
-		{"colors", NewSet("purple")},                 // not in the enum
-		{"waits", []time.Duration{time.Millisecond}}, // below min
-		{"waits", []time.Duration{2 * time.Hour}},    // above max
+		{"admins", []int64{0}},
+		{"admins", []string{"x"}},
+		{"admins", 5},
+		{"admins", nil},
+		{"tags", []string{"a", "b", "c", "d", "e"}},
+		{"colors", NewSet("purple")},
+		{"waits", []time.Duration{time.Millisecond}},
+		{"waits", []time.Duration{2 * time.Hour}},
 		{"ratios", []float32{1.5}},
-		{"small", []int{300}},   // overflows int8
-		{"ports", []int{}},      // minlen 1
-		{"ports", []int{70000}}, // overflows uint16
-		{"ports", []int{-1}},    // negative uint
+		{"small", []int{300}},
+		{"ports", []int{}},
+		{"ports", []int{70000}},
+		{"ports", []int{-1}},
 	}
 	for _, b := range bad {
 		if err := tn.Set(b.key, b.val); err == nil {
@@ -171,7 +171,7 @@ func TestCollectionsModifiedAndReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tn.Set("admins", []int64{5, 3}); err != nil { // the same as the default
+	if err := tn.Set("admins", []int64{5, 3}); err != nil {
 		t.Fatal(err)
 	}
 	if f := tn.c.dto(tn.c.byKey["admins"], tn.c.state.Load()); f.Modified {
@@ -300,7 +300,6 @@ func TestBadCollectionSchemas(t *testing.T) {
 	check("slider on a list", err)
 }
 
-// Every number size works as a field, as a list item and as a set item.
 type numbers struct {
 	I   int     `json:"i"`
 	I8  int8    `json:"i8" tune:"min:-100; max:100"`
@@ -353,7 +352,6 @@ func TestEveryNumberSize(t *testing.T) {
 	if c.I8 != -100 || c.U8 != 255 || c.U64 != 1<<40 || c.F32 != float32(0.1) || !slices.Equal(c.LF32, []float32{0.1, 0.2}) || !c.SU64.Has(1<<40) || !c.SF32.Has(0.5) {
 		t.Errorf("%+v", c)
 	}
-	// the schema shows a float32 as the number it was written, not 0.10000000149
 	w := do(tn.Handler(), "GET", "/schema", "", nil)
 	var out struct{ Fields []fieldDTO }
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {

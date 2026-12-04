@@ -27,7 +27,6 @@ func (t *Tunables[T]) PublicHandler(info func(*http.Request) any) http.Handler {
 	return t.c.publicHandler(info)
 }
 
-// featureChecker is what a Feature of any targeting can tell.
 type featureChecker interface{ IsEnabled(info any) bool }
 
 func (c *core) publicHandler(info func(*http.Request) any) http.Handler {
@@ -63,7 +62,6 @@ func (c *core) publicHandler(info func(*http.Request) any) http.Handler {
 	})
 }
 
-// put sets the value at a key of dots in nested maps: "features.new_checkout" is out["features"]["new_checkout"].
 func put(out map[string]any, key string, v any) {
 	parts := strings.Split(key, ".")
 	for _, p := range parts[:len(parts)-1] {

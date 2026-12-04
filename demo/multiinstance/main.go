@@ -1,5 +1,3 @@
-// One instance of an app with no database between the instances (the peers package), keeping the settings in a file
-// of its own. Every instance is started by hand: see README.md. The same on Postgres: demo/postgres.
 package main
 
 import (
@@ -27,7 +25,6 @@ func main() {
 	list := flag.String("peers", "http://127.0.0.1:6781,http://127.0.0.1:6782,http://127.0.0.1:6783", "the addresses of all instances")
 	useHub := flag.Bool("hub", false, "start the hub instead of an instance: one page for all of them, on 127.0.0.1:6780")
 	flag.Parse()
-	// here the instances are known beforehand; peers.DNS and the other discoveries find them as they come and go
 	instances := peers.Static(strings.Split(*list, ",")...)
 
 	if *useHub {

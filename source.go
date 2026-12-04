@@ -60,7 +60,6 @@ type Page[ID comparable] struct {
 	Next  string // the token of the page after this one; empty: this is the last
 }
 
-// top reads the first n entries of a query, from either kind of source (the sources that are put together, see CombineSources).
 func (ds DataSource[ID]) top(ctx context.Context, query string, n int) ([]Item[ID], error) {
 	if ds.SearchToken == nil {
 		return ds.Search(ctx, query, n, 0)
@@ -146,33 +145,29 @@ var sourceName = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 
 const (
 	sourceTimeout     = 5 * time.Second
-	sourceMaxQuery    = 100 // characters of a query
+	sourceMaxQuery    = 100
 	sourceMaxLimit    = 50
-	sourceMaxOffset   = 10000 // how deep the list is scrolled: further than this, type more of the name
+	sourceMaxOffset   = 10000
 	sourceDefLimit    = 20
-	sourceMaxItemIDs  = 100  // ids of one /items request
-	sourceMaxToken    = 1000 // characters of a token of a page
-	sourceMaxTopPages = 20   // pages of a source with tokens that are read to put it together with others
+	sourceMaxItemIDs  = 100
+	sourceMaxToken    = 1000
+	sourceMaxTopPages = 20
 )
 
-// sourceItem is an entry on the wire.
 type sourceItem struct {
 	ID    any    `json:"id"`
 	Name  string `json:"name"`
 	Image string `json:"image,omitempty"`
 }
 
-// source is a DataSource with its id type erased.
 type source struct {
-	name   string
-	idType reflect.Type
-	search func(ctx context.Context, query string, limit, offset int) ([]sourceItem, error)
-	// searchToken is set for a source that is read by a token, and then search is not used
+	name        string
+	idType      reflect.Type
+	search      func(ctx context.Context, query string, limit, offset int) ([]sourceItem, error)
 	searchToken func(ctx context.Context, query string, limit int, token string) (items []sourceItem, next string, err error)
-	get         func(ctx context.Context, ids []any) ([]sourceItem, error) // the ids are of idType
+	get         func(ctx context.Context, ids []any) ([]sourceItem, error)
 }
 
-// ids converts canonical values of a setting (int64, uint64, string) to the source's id type.
 func (s *source) ids(canon []any) []any {
 	out := make([]any, len(canon))
 	for i, c := range canon {
@@ -181,7 +176,6 @@ func (s *source) ids(canon []any) []any {
 	return out
 }
 
-// parseID reads an id of the source's type from text (a query parameter).
 func (s *source) parseID(text string) (any, error) {
 	v := reflect.New(s.idType).Elem()
 	switch k := s.idType.Kind(); {
@@ -203,7 +197,6 @@ func (s *source) parseID(text string) (any, error) {
 	return v.Interface(), nil
 }
 
-// canonOf turns an id of the source into the canonical value of a setting (int64, uint64 or string) to compare with.
 func canonOf(id any) any {
 	v := reflect.ValueOf(id)
 	switch k := v.Kind(); {
@@ -216,10 +209,8 @@ func canonOf(id any) any {
 	}
 }
 
-// verify checks that every id a setting is about to hold exists in its source. Only a write is checked: a saved id
-// whose entry was deleted later stays (the page shows it as not found), it does not break the program.
 func (c *core) verify(f *field, v any) error {
-	if f.source == "" || f.custom || v == nil { // a custom id is the person's word, the source may not know it
+	if f.source == "" || f.custom || v == nil {
 		return nil
 	}
 	var canon []any

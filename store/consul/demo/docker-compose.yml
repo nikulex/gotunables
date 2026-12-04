@@ -1,0 +1,12 @@
+# Consul for the demo: the store of the settings and the service discovery. http://127.0.0.1:8500/ is its own UI.
+services:
+  consul:
+    image: hashicorp/consul:1.20
+    command: agent -server -bootstrap-expect=1 -ui -client=0.0.0.0
+    ports:
+      - "127.0.0.1:${CONSUL_PORT:-8500}:8500"
+    volumes:
+      - consul:/consul/data
+
+volumes:
+  consul:

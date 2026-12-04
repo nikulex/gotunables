@@ -22,4 +22,7 @@ github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1 h1:fOeEIKMlgwKbMFSNMM+pLo2NPRJ1
 github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1/go.mod h1:xHaAZkbYuIc9UtLZxdoeyhzmx06g1paDjPkHgljJU/I=
 github.com/aws/smithy-go v1.28.11 h1:2aArhkXe0dFld6IFMlaVy47SbSdU/ZGbDaE7X2DjZkI=
 github.com/aws/smithy-go v1.28.11/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
-github.com/nikulex/gotunables v0.10.0/go.mod h1:1nIgNno6B9gOqhR1Dco04zPTPtZeSemZWzVuK7AtgVc=
+github.com/nikulex/gotunables v0.11.0 h1:SadEgopWbo0YRAr1jEc2FMEr4+oTFH9/D8gqm4mYOjw=
+github.com/nikulex/gotunables v0.11.0/go.mod h1:CMH1plQMzdtwf2vL/hRYVX9cM7T+Jjgm7r9WKJLuTr8=
+github.com/nikulex/gotunables/webui v0.1.0 h1:TABpgX7jbpFpcGOiRfrQHLE41tm30nwyPTDB9b1J2jU=
+github.com/nikulex/gotunables/webui v0.1.0/go.mod h1:1rdCw08dG1YOf+tAn9EZJfgFRzg9ReBCeN61xVe4xbU=

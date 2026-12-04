@@ -18,11 +18,12 @@ type Config struct {
 
 t, err := tunables.New(Config{},
 	tunables.WithName("shop"),
+	tunables.WithPage(webui.HTML),              // the settings page: import "github.com/nikulex/gotunables/webui"
 	tunables.WithFile("tunables.json"), // optional: keep changes between restarts
 )
 if err != nil { ... }
 
-// the settings UI + API; keep it off public listeners (VPN / loopback behind a proxy)
+// the settings page + API; keep it off public listeners (VPN / loopback behind a proxy)
 go http.ListenAndServe("127.0.0.1:9090", t.Handler())
 
 if t.Get().Checkout.Enabled { ... } // a plain struct, a change shows up on the next Get()
@@ -32,11 +33,11 @@ if t.Get().Checkout.Enabled { ... } // a plain struct, a change shows up on the 
 
 | example | run | open |
 |---|---|---|
-| one instance, the page in it, a JSON file | `go run ./demo/embedded` | http://127.0.0.1:6767/ |
-| several instances, the page in each, a file each (`peers`) | `go run ./demo/multiinstance -addr 127.0.0.1:6781`, [and more](demo/multiinstance/README.md) | http://127.0.0.1:6781/ |
-| several instances, the page in each, one Postgres (`store/pg`) | `cd store/pg && go run ./demo -dsn 'postgres://…'`, [more](store/pg/demo/README.md) | http://127.0.0.1:6801/ |
-| one page for several instances (`hub`) | `go run ./demo/multiinstance -hub`, with instances running | http://127.0.0.1:6780/demo/ |
-| settings and service discovery in Consul (`store/consul`) | [in Docker](store/consul/demo/README.md) | http://127.0.0.1:6821/ |
+| one instance, the page in it, a JSON file | `cd demo && go run ./embedded` | http://127.0.0.1:6767/ |
+| several instances, the page in each, a file each (`peers`) | `cd demo && go run ./multiinstance -addr 127.0.0.1:6781`, [and more](demo/multiinstance/README.md) | http://127.0.0.1:6781/ |
+| several instances, the page in each, one Postgres (`store/pg`) | `cd demo && go run ./postgres -dsn 'postgres://…'`, [more](demo/postgres/README.md) | http://127.0.0.1:6801/ |
+| one page for several instances (`hub`) | `cd demo && go run ./multiinstance -hub`, with instances running | http://127.0.0.1:6780/demo/ |
+| settings and service discovery in Consul (`store/consul`) | [in Docker](demo/consul/README.md) | http://127.0.0.1:6821/ |
 | [tuneboard](https://github.com/nikulex/tuneboard): one page for several apps, users, log | [an app for it](demo/tuneboardsource/README.md) | http://127.0.0.1:6767/ |
 
 An app that leaves the page to tuneboard, and how to deploy tuneboard, is in
@@ -46,7 +47,7 @@ An app that leaves the page to tuneboard, and how to deploy tuneboard, is in
 
 | | |
 |---|---|
-| one app, one instance | the page in it: `t.Handler()` |
+| one app, one instance | the page in it: `tunables.WithPage(webui.HTML)` and `t.Handler()` |
 | several instances, there is a database or a key-value storage | its `store/…` module, the same page |
 | several instances, no database | `peers` |
 | one page for them, set by configuration | `t.API()` in the apps, `hub` or `cmd/tunables-hub` |
@@ -126,7 +127,7 @@ The library opens no port itself: you give `t.Handler()` to your own server, on 
   nothing was found), and such an id is not checked against `Get`: for a chat the source does not list yet. `min`, `max`,
   `enum` and `precision` do not go with `source`. `tunables.StaticSource(items)` makes a source of a fixed list, and
   `tunables.CombineSources(a, b)` one of several (what a program adds to a list that a package has). A `Set(key, nil)`
-  or `Reset` makes a `*T` nobody. The demo picks users of a public test API (`go run ./demo/embedded`, page People).
+  or `Reset` makes a `*T` nobody. The demo picks users of a public test API (`cd demo && go run ./embedded`, page People).
 - `Get()` returns an immutable snapshot. `Set(key, value)` / `Reset(key)` do what the UI does.
 
 ## Features and targeting
@@ -209,8 +210,9 @@ database file and the ISO lists are two more modules beside it, `httptargeting/g
 [tuneboard](https://github.com/nikulex/tuneboard) is given only addresses and one token for all of them,
 `TUNEBOARD_TOKEN`: give every app the same, `tunables.WithToken(os.Getenv("TUNEBOARD_TOKEN"))`.
 
-The page is that of [tuneboard](https://github.com/nikulex/tuneboard), kept in the module [`webui`](webui/README.md)
-(`webui.HTML`). It talks to the API with relative addresses, so another server can serve it for an app that has only
+The page is that of [tuneboard](https://github.com/nikulex/tuneboard), kept in the module [`webui`](webui/README.md).
+The app imports it and gives it with `tunables.WithPage(webui.HTML)` (a hub: `hub.WithPage`); an app that only has
+`t.API()` carries no page. It talks to the API with relative addresses, so another server can serve it for an app that has only
 `t.API()`, as `hub` and tuneboard do; what it asks and what a server may fill in is in `PROTOCOL.md` of tuneboard.
 
 ## Public settings (for a front end)

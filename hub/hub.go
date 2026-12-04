@@ -3,7 +3,7 @@
 // (Tunables.API) on a private network, and no page.
 //
 //	h, err := hub.New([]hub.App{{Name: "shop", Instances: peers.DNS("http://shop-headless:9090/"), Token: appToken}},
-//		hub.WithToken(peopleToken))
+//		hub.WithPage(webui.HTML), hub.WithToken(peopleToken))
 //	http.ListenAndServe("127.0.0.1:6767", h) // the page of "shop" is at /shop/
 //
 // The hub holds no settings: the apps keep them, check the changes and answer the data sources, so a hub needs
@@ -30,8 +30,8 @@ import (
 	"time"
 
 	"github.com/nikulex/gotunables/internal/guard"
+	"github.com/nikulex/gotunables/internal/page"
 	"github.com/nikulex/gotunables/peers"
-	"github.com/nikulex/gotunables/webui"
 )
 
 const (
@@ -54,6 +54,10 @@ type Option func(*hub)
 // WithToken asks the people who use the hub for this token. Without it keep the hub off public networks.
 func WithToken(token string) Option { return func(h *hub) { h.token = token } }
 
+// WithPage is the settings page of the apps, which a hub has to be given: webui.HTML of the module
+// github.com/nikulex/gotunables/webui.
+func WithPage(html []byte) Option { return func(h *hub) { h.page = html } }
+
 // WithClient sets the HTTP client that reaches the instances.
 func WithClient(c *http.Client) Option { return func(h *hub) { h.client = c } }
 
@@ -62,6 +66,7 @@ func WithLogger(l *slog.Logger) Option { return func(h *hub) { h.log = l } }
 
 type hub struct {
 	token  string
+	page   []byte
 	client *http.Client
 	log    *slog.Logger
 	names  []string
@@ -81,6 +86,9 @@ func New(apps []App, opts ...Option) (http.Handler, error) {
 	for _, o := range opts {
 		o(h)
 	}
+	if h.page == nil {
+		return nil, errors.New("hub: there is no settings page: give hub.WithPage(webui.HTML)")
+	}
 	for _, a := range apps {
 		if !appName.MatchString(a.Name) {
 			return nil, fmt.Errorf("hub: the name %q must be letters, digits, '-' and '_'", a.Name)
@@ -98,7 +106,7 @@ func New(apps []App, opts ...Option) (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", h.index)
 	mux.HandleFunc("GET /{app}", h.with(func(w http.ResponseWriter, _ *http.Request, a *app) { redirect(w, a.Name+"/") }))
 	mux.HandleFunc("GET /{app}/{$}", h.with(func(w http.ResponseWriter, _ *http.Request, _ *app) {
-		if err := webui.Serve(w, webui.HTML); err != nil {
+		if err := page.Serve(w, h.page); err != nil {
 			h.log.Warn("hub: write ui", "error", err)
 		}
 	}))
@@ -128,7 +136,7 @@ func (h *hub) index(w http.ResponseWriter, _ *http.Request) {
 	for _, n := range h.names {
 		fmt.Fprintf(&b, `<div><a href="%s/">%s</a></div>`, html.EscapeString(n), html.EscapeString(n))
 	}
-	if err := webui.Serve(w, []byte(b.String())); err != nil {
+	if err := page.Serve(w, []byte(b.String())); err != nil {
 		h.log.Warn("hub: write the list of apps", "error", err)
 	}
 }

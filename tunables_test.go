@@ -13,6 +13,19 @@ import (
 	"time"
 )
 
+// a page with the places the Handler fills; the real one is a module of its own (webui), which this one does not need
+var testPage = []byte("<html><head>" + htmlTitle + "</head><body>" + htmlName + htmlHero + htmlDesc + htmlBoot + "</body></html>")
+
+func TestWithoutAPageThereIsOnlyTheAPI(t *testing.T) {
+	h := newTest(t, WithPage(nil)).Handler()
+	if w := do(h, "GET", "/", "", nil); w.Code != 404 || !strings.Contains(w.Body.String(), "WithPage") {
+		t.Errorf("the page: %d %s", w.Code, w.Body)
+	}
+	if w := do(h, "GET", "/schema", "", nil); w.Code != 200 {
+		t.Errorf("the API: %d", w.Code)
+	}
+}
+
 type sharedPart struct {
 	Shared int `json:"shared" tune:"default:7"`
 }
@@ -37,7 +50,7 @@ type testConfig struct {
 
 func newTest(t *testing.T, opts ...Option) *Tunables[testConfig] {
 	t.Helper()
-	tn, err := New(testConfig{Plain: true}, opts...)
+	tn, err := New(testConfig{Plain: true}, append([]Option{WithPage(testPage)}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

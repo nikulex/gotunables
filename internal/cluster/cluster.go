@@ -96,7 +96,7 @@ func (c *Cluster) Boot(name string) *Instance {
 		server.Close()
 		c.t.Fatalf("boot %s: %v", name, err)
 	}
-	server.Config.Handler = live.Handler()
+	server.Config.Handler = live.API()
 	server.Start()
 	i := &Instance{Name: name, URL: url, Live: live, server: server}
 	c.mu.Lock()

@@ -5,10 +5,10 @@ The app serves only the API of its settings (`t.API()`); the page is in
 
 ## The app
 
-From the root of the repository:
+In `demo` (a module of its own):
 
 ```
-TUNEBOARD_TOKEN=secret go run ./demo/tuneboardsource
+TUNEBOARD_TOKEN=secret go run ./tuneboardsource
 ```
 
 Its API is at http://127.0.0.1:6859/tunables.

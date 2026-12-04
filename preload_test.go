@@ -13,7 +13,7 @@ import (
 var bootPattern = regexp.MustCompile(`(?s)<script type="application/json" id="boot">(.*?)</script>`)
 
 func TestThePageHasTheNamesOfTheChosenAndATagOfTheSettings(t *testing.T) {
-	tn, err := New(groupsConfig{}, WithName("t"), usersFiveSource())
+	tn, err := New(groupsConfig{}, WithName("t"), WithPage(testPage), usersFiveSource())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestASourceThatFailsLeavesTheNamesToThePage(t *testing.T) {
 			return []Item[uint]{{ID: 5, Name: "five"}}, nil
 		},
 	})
-	tn, err := New(groupsConfig{}, WithName("t"), src)
+	tn, err := New(groupsConfig{}, WithName("t"), WithPage(testPage), src)
 	if err != nil {
 		t.Fatal(err)
 	}

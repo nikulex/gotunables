@@ -27,7 +27,7 @@ func start(t *testing.T, appToken string, opts ...Option) (*cluster.Cluster, str
 	})
 	h, err := New([]App{{Name: "shop", Token: appToken, Instances: peers.DiscoveryFunc(func(context.Context) ([]string, error) {
 		return append([]string{"http://127.0.0.1:1"}, c.URLs()...), nil
-	})}}, append(opts, WithLogger(quiet))...)
+	})}}, append(opts, WithPage([]byte("<title>tunables</title>")), WithLogger(quiet))...)
 	if err != nil {
 		t.Fatal(err)
 	}

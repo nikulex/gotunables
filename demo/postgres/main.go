@@ -12,6 +12,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" driver
 	tunables "github.com/nikulex/gotunables"
 	"github.com/nikulex/gotunables/store/pg"
+	"github.com/nikulex/gotunables/webui"
 )
 
 type Config struct {
@@ -33,6 +34,7 @@ func main() {
 	}
 	t, err := tunables.New(Config{},
 		tunables.WithName("Instance "+*address),
+		tunables.WithPage(webui.HTML),
 		tunables.WithStore(pg.New(db, "tunables-demo")),
 	)
 	if err != nil {

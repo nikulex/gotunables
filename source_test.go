@@ -86,7 +86,7 @@ func codesSource() Option {
 
 func newPick(t *testing.T, opts ...Option) *Tunables[pickConfig] {
 	t.Helper()
-	tn, err := New(pickConfig{}, append([]Option{usersSource(), chatsSource(), codesSource()}, opts...)...)
+	tn, err := New(pickConfig{}, append([]Option{WithPage(testPage), usersSource(), chatsSource(), codesSource()}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

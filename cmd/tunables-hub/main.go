@@ -23,6 +23,7 @@ import (
 
 	"github.com/nikulex/gotunables/hub"
 	"github.com/nikulex/gotunables/peers"
+	"github.com/nikulex/gotunables/webui"
 )
 
 type config struct {
@@ -42,7 +43,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	h, err := hub.New(apps, hub.WithToken(os.Getenv("HUB_TOKEN")))
+	h, err := hub.New(apps, hub.WithPage(webui.HTML), hub.WithToken(os.Getenv("HUB_TOKEN")))
 	if err != nil {
 		log.Fatal(err)
 	}

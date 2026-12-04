@@ -11,15 +11,15 @@ import (
 	"strings"
 
 	"github.com/nikulex/gotunables/internal/guard"
-	"github.com/nikulex/gotunables/webui"
+	"github.com/nikulex/gotunables/internal/page"
 )
 
 // protocol is the version of the source API (/meta, /schema, /values) that tuneboard speaks.
 const protocol = 1
 
-// Handler serves the source API and the built-in UI:
+// Handler serves the source API and, when it is given one (WithPage), the settings page:
 //
-//	GET    /              the UI
+//	GET    /              the page
 //	GET    /meta          {name, description, protocol}
 //	GET    /schema        {fields: [{key, type, desc, default, value, modified, enum, min, max}]}
 //	PUT    /values/{key}  {"value": ...}  -> the updated field
@@ -37,6 +37,9 @@ const protocol = 1
 // token, nothing more). Writes also require a JSON content type and a same-host Origin, and the reverse proxy
 // must pass the original Host header.
 func (t *Tunables[T]) Handler() http.Handler {
+	if t.c.opts.page == nil {
+		t.c.opts.log.Warn("tunables: Handler has no settings page: give WithPage(webui.HTML), or take API()")
+	}
 	mux := t.c.api()
 	mux.HandleFunc("GET /{$}", t.c.serveUI)
 	return mux
@@ -82,7 +85,11 @@ func (c *core) api() *http.ServeMux {
 }
 
 func (c *core) serveUI(w http.ResponseWriter, _ *http.Request) {
-	if err := webui.Serve(w, c.page()); err != nil {
+	if c.opts.page == nil {
+		c.writeError(w, http.StatusNotFound, "there is no settings page here: see tunables.WithPage")
+		return
+	}
+	if err := page.Serve(w, c.page()); err != nil {
 		c.opts.log.Warn("tunables: write ui", "error", err)
 	}
 }
@@ -101,14 +108,14 @@ const (
 // needs no request. With a token the page is served bare: it is public, the values are not.
 func (c *core) page() []byte {
 	if c.opts.token != "" {
-		return webui.HTML
+		return c.opts.page
 	}
 	s := c.state.Load()
 	tag := fmt.Sprintf(`"%s-%d"`, c.nonce, s.version)
 	boot, err := json.Marshal(map[string]any{"meta": c.metaPayload(), "schema": c.schemaPayload(), "items": c.itemsPayload(s), "tag": tag}) // escapes < > &
 	if err != nil {
 		c.opts.log.Warn("tunables: preload the page", "error", err)
-		return webui.HTML
+		return c.opts.page
 	}
 	name := html.EscapeString(c.opts.name)
 	return []byte(strings.NewReplacer(
@@ -117,7 +124,7 @@ func (c *core) page() []byte {
 		htmlHero, `<h1 class="hero-title" id="heroName">`+name+`</h1>`,
 		htmlDesc, `<p class="hero-desc" id="desc">`+html.EscapeString(strings.TrimSpace(c.opts.description))+`</p>`,
 		htmlBoot, `<script type="application/json" id="boot">`+string(boot)+`</script>`,
-	).Replace(string(webui.HTML)))
+	).Replace(string(c.opts.page)))
 }
 
 // guard checks the bearer token and, for writes, the Origin.

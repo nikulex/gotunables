@@ -12,6 +12,6 @@ defer t.Close()
 - `consul.WithToken` is the ACL token, `consul.WithClient` the HTTP client.
 - `consul.WithCodec(yaml.Marshal, yaml.Unmarshal)` writes YAML instead of JSON.
 
-To try it with Consul in Docker: [demo](demo/README.md).
+To try it with Consul in Docker: [demo/consul](../../demo/consul/README.md).
 
 Tests against a real server: `TUNABLES_CONSUL=http://127.0.0.1:8500 go test ./...`

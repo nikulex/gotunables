@@ -15,6 +15,7 @@ import (
 	"github.com/nikulex/gotunables/httptargeting"
 	"github.com/nikulex/gotunables/httptargeting/geo/iso"
 	"github.com/nikulex/gotunables/httptargeting/geo/mmdb"
+	"github.com/nikulex/gotunables/webui"
 )
 
 // MyTargeting adds what only this program knows to the targeting of a web request; MyInfo is what it says about a request, and
@@ -53,7 +54,7 @@ func main() {
 		sources, geo = db.Sources(), db
 	}
 
-	t, err := tunables.New(Config{}, append([]tunables.Option{tunables.WithName("httptargeting demo"), tunables.WithDescription("Features that are on for some requests and off for others.")}, sources...)...)
+	t, err := tunables.New(Config{}, append([]tunables.Option{tunables.WithName("httptargeting demo"), tunables.WithPage(webui.HTML), tunables.WithDescription("Features that are on for some requests and off for others.")}, sources...)...)
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // One instance of an app with no database between the instances (the peers package), keeping the settings in a file
-// of its own. Every instance is started by hand: see README.md. The same on Postgres: store/pg/demo.
+// of its own. Every instance is started by hand: see README.md. The same on Postgres: demo/postgres.
 package main
 
 import (
@@ -13,6 +13,7 @@ import (
 	tunables "github.com/nikulex/gotunables"
 	"github.com/nikulex/gotunables/hub"
 	"github.com/nikulex/gotunables/peers"
+	"github.com/nikulex/gotunables/webui"
 )
 
 type Config struct {
@@ -30,7 +31,7 @@ func main() {
 	instances := peers.Static(strings.Split(*list, ",")...)
 
 	if *useHub {
-		h, err := hub.New([]hub.App{{Name: "demo", Instances: instances}})
+		h, err := hub.New([]hub.App{{Name: "demo", Instances: instances}}, hub.WithPage(webui.HTML))
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -41,6 +42,7 @@ func main() {
 	file := filepath.Join(os.TempDir(), "gotunables-"+strings.ReplaceAll(*address, ":", "-")+".json")
 	t, err := tunables.New(Config{},
 		tunables.WithName("Instance "+*address),
+		tunables.WithPage(webui.HTML),
 		tunables.WithStore(peers.New(instances, peers.WithFile(file))),
 	)
 	if err != nil {

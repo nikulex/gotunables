@@ -1,9 +1,9 @@
 # One app with the settings page in it
 
-The settings are kept in a JSON file. Run from the root of the repository:
+The settings are kept in a JSON file. Run in `demo` (a module of its own):
 
 ```
-go run ./demo/embedded
+go run ./embedded
 ```
 
 Open http://127.0.0.1:6767/ and change a value: the terminal prints the new config.

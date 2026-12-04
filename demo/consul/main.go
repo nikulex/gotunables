@@ -24,6 +24,7 @@ import (
 	"github.com/nikulex/gotunables/hub"
 	discovery "github.com/nikulex/gotunables/peers/consul"
 	"github.com/nikulex/gotunables/store/consul"
+	"github.com/nikulex/gotunables/webui"
 )
 
 const service = "shop"
@@ -42,7 +43,7 @@ func main() {
 	token := os.Getenv("TUNEBOARD_TOKEN") // of the settings API; may be empty
 
 	if *useHub {
-		h, err := hub.New([]hub.App{{Name: service, Instances: discovery.Discovery(*consulAddress, service), Token: token}}, hub.WithToken(token))
+		h, err := hub.New([]hub.App{{Name: service, Instances: discovery.Discovery(*consulAddress, service), Token: token}}, hub.WithPage(webui.HTML), hub.WithToken(token))
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -52,6 +53,7 @@ func main() {
 
 	t, err := tunables.New(Config{},
 		tunables.WithName("Shop"),
+		tunables.WithPage(webui.HTML),
 		tunables.WithDescription("Settings and instances in Consul"),
 		tunables.WithStore(consul.New(*consulAddress, service+"/settings")),
 		tunables.WithToken(token),

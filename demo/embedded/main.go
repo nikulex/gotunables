@@ -1,4 +1,4 @@
-// Demo of one app with the settings embedded in it, kept in a JSON file: `go run ./demo/embedded`, open http://127.0.0.1:6767/ and change a value; the terminal prints the new config.
+// Demo of one app with the settings embedded in it, kept in a JSON file: `go run ./embedded` in demo, open http://127.0.0.1:6767/ and change a value; the terminal prints the new config.
 // The same address can be added to tuneboard as a source: its page and this one show and change the same settings.
 package main
 
@@ -19,6 +19,7 @@ import (
 	"time"
 
 	tunables "github.com/nikulex/gotunables"
+	"github.com/nikulex/gotunables/webui"
 )
 
 // The key of a field comes from its json (or yaml) tag, everything else is one `tune` tag.
@@ -109,6 +110,7 @@ func main() {
 		Features{},
 		tunables.WithFile(*file),
 		tunables.WithName(name),
+		tunables.WithPage(webui.HTML),
 		tunables.WithDescription(description),
 		tunables.WithSource("people", people()),
 		tunables.WithSource("people-cursor", byToken(people())),

@@ -156,6 +156,7 @@ type Option func(*options)
 
 type options struct {
 	name, description, token string
+	page                     []byte
 	store                    Store
 	log                      *slog.Logger
 	sources                  []*source
@@ -168,6 +169,12 @@ func WithName(name string) Option { return func(o *options) { o.name = name } }
 
 // WithDescription sets the source description shown in the UI and in /meta.
 func WithDescription(d string) Option { return func(o *options) { o.description = d } }
+
+// WithPage is the settings page Handler serves: webui.HTML of the module github.com/nikulex/gotunables/webui. It is
+// imported by the app, so that one that serves only the API (API) carries no page:
+//
+//	t, err := tunables.New(cfg, tunables.WithPage(webui.HTML))
+func WithPage(html []byte) Option { return func(o *options) { o.page = html } }
 
 // WithStore persists changes in s.
 func WithStore(s Store) Option { return func(o *options) { o.store = s } }

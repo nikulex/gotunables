@@ -32,28 +32,22 @@ if t.Get().Checkout.Enabled { ... } // a plain struct, a change shows up on the 
 
 | example | run | open |
 |---|---|---|
-| one instance, the page in it, a JSON file | `go run ./demo/embedded` | http://127.0.0.1:6768/ |
-| several instances, the page in each, a file each (`peers`) | `go run ./demo/multiinstance` | http://127.0.0.1:6781/tunables/ ... 6783 |
-| several instances, the page in each, one Postgres (`store/pg`) | `cd store/pg && go run ./demo -dsn 'postgres://…'` | http://127.0.0.1:6801/tunables/ ... 6803 |
-| one page for several instances (`hub`) | `go run ./demo/multiinstance -hub` | http://127.0.0.1:6780/demo/ |
-| [tuneboard](https://github.com/nikulex/tuneboard): several sources (apps without a page, and the embedded one), users, log | `bun run demo` in tuneboard | http://127.0.0.1:6767/ |
+| one instance, the page in it, a JSON file | `go run ./demo/embedded` | http://127.0.0.1:6767/ |
+| several instances, the page in each, a file each (`peers`) | `go run ./demo/multiinstance -addr 127.0.0.1:6781`, [and more](demo/multiinstance/README.md) | http://127.0.0.1:6781/ |
+| several instances, the page in each, one Postgres (`store/pg`) | `cd store/pg && go run ./demo -dsn 'postgres://…'`, [more](store/pg/demo/README.md) | http://127.0.0.1:6801/ |
+| one page for several instances (`hub`) | `go run ./demo/multiinstance -hub`, with instances running | http://127.0.0.1:6780/demo/ |
+| settings and service discovery in Consul (`store/consul`) | [in Docker](store/consul/demo/README.md) | http://127.0.0.1:6821/ |
+| [tuneboard](https://github.com/nikulex/tuneboard): one page for several apps, users, log | [an app for it](demo/tuneboardsource/README.md) | http://127.0.0.1:6767/ |
 
-A Postgres to try with: `docker run --rm -p 127.0.0.1:55432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17`, then
-`-dsn 'postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable'`.
-
-With several instances change a setting on one (the page, or the `curl` the demo prints) and every instance prints
-what it reads now; type the number of an instance and Enter to stop it, again to start it and see it catch up. How a
-program is wired for it is in the [test instance](demo/multiinstance/instance/instance.go); the
-[bootstrapper](demo/multiinstance/bootstrap/bootstrap.go) starts them. The apps tuneboard is tried with are in
-[demo/sources](demo/sources/main.go); the token of their APIs is `TUNEBOARD_TOKEN`, taken from the
-environment, `.env` or `../tuneboard/.env`.
+An app that leaves the page to tuneboard, and how to deploy tuneboard, is in
+[demo/tuneboardsource](demo/tuneboardsource/README.md). Every example has a README on how to run it.
 
 ## Which to take
 
 | | |
 |---|---|
 | one app, one instance | the page in it: `t.Handler()` |
-| several instances, there is a Postgres | `store/pg`, the same page |
+| several instances, there is a database or a key-value storage | its `store/…` module, the same page |
 | several instances, no database | `peers` |
 | one page for them, set by configuration | `t.API()` in the apps, `hub` or `cmd/tunables-hub` |
 | several apps, people who sign in, who changed what | `t.API()` in the apps, [tuneboard](https://github.com/nikulex/tuneboard) |
@@ -215,12 +209,9 @@ database file and the ISO lists are two more modules beside it, `httptargeting/g
 [tuneboard](https://github.com/nikulex/tuneboard) is given only addresses and one token for all of them,
 `TUNEBOARD_TOKEN`: give every app the same, `tunables.WithToken(os.Getenv("TUNEBOARD_TOKEN"))`.
 
-The page is one file (`ui.HTML`) that talks to the API with relative addresses, so another server can serve it for an
-app that has only `t.API()`, as `hub` and [tuneboard](https://github.com/nikulex/tuneboard) do. Such a server may
-replace the `null` in `<script type="application/json" id="host-data">` with what it adds to the page: `home`
-(`{title, href}`: a way back, before the name) and `history` (an address with `{key}`: a link at every setting, group and
-feature). Only addresses of the same site are followed. The writes of one
-Save carry the same `Tunables-Save` header, so that such a server can put them together in its log.
+The page is that of [tuneboard](https://github.com/nikulex/tuneboard), kept in the module [`webui`](webui/README.md)
+(`webui.HTML`). It talks to the API with relative addresses, so another server can serve it for an app that has only
+`t.API()`, as `hub` and tuneboard do; what it asks and what a server may fill in is in `PROTOCOL.md` of tuneboard.
 
 ## Public settings (for a front end)
 
@@ -264,6 +255,12 @@ type Store interface {
   |---|---|---|
   | `tunables.WithFile` (main module) | no | one JSON file, written atomically; for one instance |
   | [`store/pg`](store/pg) | yes, `LISTEN/NOTIFY` | Postgres, own schema `tunables` |
+  | [`store/redis`](store/redis) | yes, pub/sub | Redis or Valkey |
+  | [`store/etcd`](store/etcd) | yes, watch | etcd |
+  | [`store/consul`](store/consul) | yes, blocking queries | the KV store of Consul |
+  | [`store/kubernetes`](store/kubernetes) | yes, watch | a ConfigMap |
+  | [`store/sqlite`](store/sqlite) | on one machine, looked for every 1s | SQLite |
+  | [`store/s3`](store/s3) | yes, looked for every 5s | an object in S3, needs conditional writes |
   | [`peers`](peers) (main module) | yes, over their APIs | no database: each instance holds the settings and sends the changes to the others |
 
   A store is `Load`/`Save` on the struct. For several instances it implements more: `Watcher`

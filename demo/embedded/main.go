@@ -1,5 +1,5 @@
-// Demo of one app with the settings embedded in it, kept in a JSON file: `go run ./demo/embedded`, open http://127.0.0.1:6768/ and change a value; the terminal prints the new config.
-// The same address is added to tuneboard as a source (`bun run demo` there does it): its page and this one show and change the same settings.
+// Demo of one app with the settings embedded in it, kept in a JSON file: `go run ./demo/embedded`, open http://127.0.0.1:6767/ and change a value; the terminal prints the new config.
+// The same address can be added to tuneboard as a source: its page and this one show and change the same settings.
 package main
 
 import (
@@ -103,7 +103,7 @@ The terminal prints the new config every time it changes.
 
 func main() {
 	file := flag.String("file", filepath.Join(os.TempDir(), "gotunables-demo.json"), "the file the settings are kept in")
-	address := flag.String("addr", "127.0.0.1:6768", "address to serve on")
+	address := flag.String("addr", "127.0.0.1:6767", "address to serve on")
 	flag.Parse()
 	t, err := tunables.New(
 		Features{},

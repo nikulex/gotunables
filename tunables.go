@@ -56,6 +56,8 @@ var (
 	ErrUnknownKey = errors.New("tunables: unknown key")
 	// ErrInvalidValue is returned for a value the field does not accept.
 	ErrInvalidValue = errors.New("tunables: invalid value")
+	// ErrChanged: a write was made over a revision of the setting that is not the current one.
+	ErrChanged = errors.New("tunables: it was changed in the meantime")
 )
 
 // valueError is ErrInvalidValue with the key and the reason, so the API can show just the reason.
@@ -103,7 +105,7 @@ func (t *Tunables[T]) Set(key string, value any) error {
 	if err != nil {
 		return &valueError{key: key, reason: err.Error()}
 	}
-	return t.c.set(key, raw)
+	return t.c.set(key, raw, "")
 }
 
 // wireValue turns a Go value into what the API takes: durations become strings ("1m30s"), also inside a list or a
@@ -415,13 +417,14 @@ func (c *core) lookup(key string) (*field, error) {
 	return f, nil
 }
 
-func (c *core) set(key string, raw json.RawMessage) error {
+// set changes a setting; rev, when given, is the revision the change was made over.
+func (c *core) set(key string, raw json.RawMessage, rev string) error {
 	if gs, ok := c.groupByKey[key]; ok {
 		groups, err := gs.parse(c, raw)
 		if err != nil {
 			return err
 		}
-		return c.commit(func(cfg reflect.Value) { cfg.Elem().FieldByIndex(gs.index).Set(groups) })
+		return c.commit(key, rev, func(cfg reflect.Value) { cfg.Elem().FieldByIndex(gs.index).Set(groups) })
 	}
 	f, err := c.lookup(key)
 	if err != nil {
@@ -434,27 +437,30 @@ func (c *core) set(key string, raw json.RawMessage) error {
 	if err := c.verify(f, v); err != nil {
 		return err
 	}
-	return c.commit(func(cfg reflect.Value) { f.write(cfg.Elem().FieldByIndex(f.index), v) })
+	return c.commit(key, rev, func(cfg reflect.Value) { f.write(cfg.Elem().FieldByIndex(f.index), v) })
 }
 
 func (c *core) reset(key string) error {
 	if gs, ok := c.groupByKey[key]; ok {
-		return c.commit(func(cfg reflect.Value) { cfg.Elem().FieldByIndex(gs.index).Set(gs.clone(gs.def)) })
+		return c.commit(key, "", func(cfg reflect.Value) { cfg.Elem().FieldByIndex(gs.index).Set(gs.clone(gs.def)) })
 	}
 	f, err := c.lookup(key)
 	if err != nil {
 		return err
 	}
-	return c.commit(func(cfg reflect.Value) { f.write(cfg.Elem().FieldByIndex(f.index), f.def) })
+	return c.commit(key, "", func(cfg reflect.Value) { f.write(cfg.Elem().FieldByIndex(f.index), f.def) })
 }
 
 // commit applies mutate to a copy, saves it, and only then publishes it, so a failed save changes nothing.
-func (c *core) commit(mutate func(cfg reflect.Value)) error {
+func (c *core) commit(key, rev string, mutate func(cfg reflect.Value)) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if u, ok := c.opts.store.(Updater); ok {
-		return c.update(u, mutate)
+		return c.update(u, key, rev, mutate)
+	}
+	if err := c.expect(c.state.Load().cfg, key, rev); err != nil {
+		return err
 	}
 	next := reflect.New(c.typ)
 	next.Elem().Set(c.state.Load().cfg.Elem())
@@ -470,14 +476,31 @@ func (c *core) commit(mutate func(cfg reflect.Value)) error {
 
 // update is commit on a Store that others change too: mutate is applied to what is saved now, not to what this
 // process knows. c.mu is held.
-func (c *core) update(u Updater, mutate func(cfg reflect.Value)) error {
+func (c *core) update(u Updater, key, rev string, mutate func(cfg reflect.Value)) error {
 	loaded := c.blank()
-	var next reflect.Value
+	var next, newer reflect.Value
 	err := u.Update(loaded.Interface(), func() (err error) {
+		newer = reflect.Value{}
+		if rev != "" {
+			saved, err := c.accept(loaded)
+			if err != nil {
+				return err
+			}
+			if err := c.expect(saved, key, rev); err != nil {
+				newer = saved
+				return err
+			}
+		}
 		mutate(loaded)
 		next, err = c.accept(loaded)
 		return err
 	})
+	if errors.Is(err, ErrChanged) {
+		if newer.IsValid() { // what another process saved, which this one may not know of yet: the next read has it
+			c.publish(newer)
+		}
+		return ErrChanged
+	}
 	if err != nil {
 		return fmt.Errorf("tunables: save: %w", err)
 	}

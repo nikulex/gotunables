@@ -98,6 +98,11 @@ button,input,textarea{font-family:inherit}
 .group-switch{flex:none;margin-left:auto}
 .group-switch+.group-toggle{margin-left:8px}
 @media (max-width:640px){.dialog-overlay{padding:6vh 8px 8px}.dialog{padding:16px}}
+.dialog-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.change{display:flex;flex-direction:column;gap:2px;padding:8px 12px;overflow-wrap:anywhere}
+/* settings that were changed elsewhere while there are edits here */
+.toast{position:fixed;z-index:50;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;gap:10px;width:calc(100% - 32px);max-width:26rem;border:1px solid hsl(var(--border));border-radius:var(--radius);background:hsl(var(--background));color:hsl(var(--foreground));padding:14px 16px;box-shadow:0 10px 30px rgb(0 0 0/.18);animation:select-in .15s ease-out}
+.toast p{margin:0;font-size:14px;line-height:20px}
 
 /* ---- Switch, Checkbox, Radio group ---- */
 .switch{display:inline-flex;flex:none;width:48px;height:28px;align-items:center;border:2px solid transparent;border-radius:9999px;padding:0;background:hsl(var(--input));cursor:pointer;transition:background-color .15s}
@@ -233,6 +238,11 @@ body.loading .hero,body.loading .bar{display:none}
 .hero-desc{margin:14px 0 0;max-width:38rem;font-size:20px;line-height:1.5;font-weight:450;white-space:pre-line;color:hsl(var(--foreground)/.85)}
 .hero-desc:empty{display:none}
 .action{width:6.5rem} /* the same width for both buttons */
+/* saving: a spinner in place of what Save says; the button keeps its size */
+.action.busy{position:relative}
+.action.busy>*{visibility:hidden}
+.action.busy::after{content:"";position:absolute;top:50%;left:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid currentColor;border-top-color:transparent;border-radius:9999px;animation:spin .7s linear infinite}
+#root[inert]{opacity:.6}
 .action svg{display:none;width:16px;height:16px}
 /* what a server that hosts the page adds to it: a way back before the name; in the title block, and in the navbar when
    that has come with the name */
@@ -1250,7 +1260,7 @@ async function api(method, path, body, signal, extra = {}) {
   extra.response?.(res);
   if (res.status === 304) return null;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status });
   return data;
 }
 
@@ -1267,9 +1277,126 @@ function showAuth() {
 // The header shows Save / Discard only while there are unsaved edits.
 function updateBar() {
   const dirty = pending.size > 0 || groupsDirty();
-  $("actions").hidden = !dirty;
+  $("actions").hidden = !dirty && !saving;
   for (const b of $("actions").querySelectorAll("button")) b.disabled = saving;
+  $("save").classList.toggle("busy", saving);
+  $("save").ariaBusy = String(saving);
+  $("root").inert = saving; // nothing is edited while it is being saved
   updateGroupMarks();
+  watchChanges();
+}
+
+// ---- changes made elsewhere: edits are only saved over the values they were made over ----
+let base = null; // key -> value as JSON, as it was when the page was last without edits
+let writes = 0;  // writes of this page: what was asked before one may not know of it
+let staleToast = null;
+
+const valuesOf = (schema) => new Map([
+  ...(schema.fields || []).map((f) => [f.key, JSON.stringify(f.value ?? null)]),
+  ...(schema.groupSets || []).map((g) => [g.key, JSON.stringify(g.items ?? [])]),
+]);
+
+function changedSince() {
+  if (!base || !lastData) return [];
+  return [...valuesOf(lastData.schema)]
+    .filter(([key, now]) => base.has(key) && base.get(key) !== now)
+    .map(([key, now]) => ({ key, was: base.get(key), now }));
+}
+
+// the revisions of the settings that have one: a write names the one it is made over, and the app refuses it (409) when
+// the setting has another by then
+const revisions = (schema) => new Map([...(schema.fields || []), ...(schema.groupSets || [])].map((x) => [x.key, x.rev]));
+
+// what a write of this page has made of a setting is no change from elsewhere
+function written(key, next) {
+  writes++;
+  if (next?.key !== key) return;
+  for (const list of [lastData.schema.fields, lastData.schema.groupSets || []]) {
+    const i = list.findIndex((x) => x.key === key);
+    if (i < 0) continue;
+    list[i] = next;
+    base?.set(key, valuesOf(lastData.schema).get(key));
+  }
+}
+
+function watchChanges() {
+  if (!lastData || saving) return;
+  const dirty = pending.size > 0 || groupsDirty();
+  // a field in focus is not redrawn: it may still show the old value
+  if (!base || (!dirty && !$("root").querySelector(".field :focus"))) base = valuesOf(lastData.schema);
+  const changed = dirty ? changedSince() : [];
+  if (!changed.length) { staleToast?.remove(); staleToast = null; return; }
+  if (!staleToast) {
+    staleToast = el("div", { className: "toast", role: "status" }, el("p"), el("div", { className: "dialog-foot" },
+      Button({ variant: "outline", size: "sm", onclick: () => openChanged() }, "What changed"),
+      Button({ size: "sm", onclick: dropEdits }, "Discard my changes")));
+    document.body.append(staleToast);
+  }
+  const what = changed.length === 1 ? titleOf(changed[0].key) : changed.length + " settings";
+  const text = "Updated elsewhere: " + what + ". Your unsaved changes have to be discarded.";
+  if (staleToast.firstChild.textContent !== text) staleToast.firstChild.textContent = text;
+}
+
+function titleOf(key) {
+  const field = lastData.schema.fields.find((f) => f.key === key);
+  const parts = key.split(".");
+  return parts.map((part, i) => (i === parts.length - 1 && field?.name) || groupMeta.get(parts.slice(0, i + 1).join("."))?.name || part).join(" / ");
+}
+
+function changeText({ key, was, now }) {
+  if ((lastData.schema.groupSets || []).some((g) => g.key === key)) return "The targeting groups were changed";
+  const show = (json) => {
+    const v = JSON.parse(json);
+    if (v === null) return "none";
+    if (typeof v === "boolean") return v ? "on" : "off";
+    return (Array.isArray(v) ? v.join(", ") : String(v)) || "empty";
+  };
+  return show(was) + " \u2192 " + show(now);
+}
+
+function dropEdits() {
+  document.activeElement?.blur();
+  discardAll();
+}
+
+function openChanged(changes = changedSince()) {
+  if ($("changed")) return;
+  const opener = document.activeElement;
+  const prevOverflow = document.body.style.overflow;
+  const close = el("button", { type: "button", className: "dialog-close", ariaLabel: "Close" }, icon("luX"));
+  const keep = Button({ variant: "outline" }, "Close");
+  const drop = Button({}, "Discard my changes");
+  const panel = el("div", { className: "dialog", role: "alertdialog", ariaLabel: "Settings were changed" },
+    el("div", { className: "dialog-head" }, el("h2", { textContent: "Settings were changed" }),
+      el("p", { textContent: "Somebody changed them after you started editing. Saving would overwrite that, so your unsaved changes have to be discarded." })),
+    close,
+    el("div", { className: "dialog-list" }, ...changes.map((c) => el("div", { className: "change" },
+      el("span", { className: "dialog-item-name", textContent: titleOf(c.key) }),
+      el("span", { className: "dialog-item-desc", textContent: changeText(c) })))),
+    el("div", { className: "dialog-foot" }, keep, drop));
+  const overlay = el("div", { className: "dialog-overlay", id: "changed" }, panel);
+  function done() {
+    overlay.remove();
+    document.body.style.overflow = prevOverflow;
+    removeEventListener("keydown", onKey, true);
+    opener?.focus?.();
+  }
+  function onKey(e) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(); }
+    else if (e.key === "Tab") { // the focus stays in the dialog
+      const focusable = [close, keep, drop];
+      const i = focusable.indexOf(document.activeElement);
+      e.preventDefault();
+      focusable[(i + (e.shiftKey ? -1 : 1) + focusable.length) % focusable.length].focus();
+    }
+  }
+  close.onclick = keep.onclick = done;
+  drop.onclick = () => { done(); dropEdits(); };
+  overlay.addEventListener("pointerdown", (e) => { if (e.target === overlay) done(); });
+  document.body.style.overflow = "hidden";
+  addEventListener("keydown", onKey, true);
+  document.body.append(overlay);
+  drop.focus();
 }
 
 function tree(fields) {
@@ -1997,28 +2124,46 @@ function makeRow(name, f) {
 async function saveAll() {
   if (saving || (pending.size === 0 && !groupsDirty())) return;
   let groupsSaved = false;
+  let overtaken = false;
+  let changes = []; // what was changed elsewhere: taken before the edits that now equal it are gone
   saving = true;
   updateBar();
   // every write of one Save says so: a server that keeps a log of the changes puts them together
   const save = { headers: { "Tunables-Save": Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) } };
   try {
+    // not over somebody else's change: the values are asked for once more
+    try {
+      await refresh();
+    } catch (e) {
+      if (e instanceof AuthError) return;
+      $("banner").textContent = "Not saved: " + e.message;
+      $("banner").hidden = false;
+      return;
+    }
+    $("banner").hidden = true;
+    if (changedSince().length) { overtaken = true; return; }
+    const over = revisions(lastData.schema); // taken now: a refresh during the writes must not move them on
     for (const [key, value] of [...pending]) {
       if (groupSetsOf().some((gs) => underSet(gs, key))) continue; // the groups of a feature go as one value, below
       const row = rows.get(key);
       try {
-        const next = await api("PUT", "values/" + encodeURIComponent(key), { value }, undefined, save);
+        const next = await api("PUT", "values/" + encodeURIComponent(key), { value, rev: over.get(key) }, undefined, save);
         pending.delete(key);
+        written(key, next);
         if (row) { row.fail(null); row.apply(next); }
       } catch (e) {
         if (e instanceof AuthError) return;
+        if (e.status === 409) { overtaken = true; break; }
         if (row) { row.fail(e.message); revealGroups(key); } // stays pending, so Save can be retried after fixing it
       }
     }
     for (const gs of groupSetsOf()) {
+      if (overtaken) break;
       if (!groupSetDirty(gs)) continue;
       const message = groupMessages.get(gs.key);
       try {
-        await api("PUT", "values/" + encodeURIComponent(gs.key), { value: composeGroups(gs) }, undefined, save);
+        const next = await api("PUT", "values/" + encodeURIComponent(gs.key), { value: composeGroups(gs), rev: over.get(gs.key) }, undefined, save);
+        written(gs.key, next);
         groupsSaved = true;
         groupDrafts.delete(gs.key);
         for (const k of [...groupDeleted]) if (k.startsWith(gs.key + "\u0000")) groupDeleted.delete(k);
@@ -2026,27 +2171,35 @@ async function saveAll() {
         if (message) message.hidden = true;
       } catch (e) {
         if (e instanceof AuthError) return;
+        if (e.status === 409) { overtaken = true; break; }
         if (message) { message.textContent = e.message; message.hidden = false; }
       }
     }
+    if (groupsSaved) signature = null; // the groups that were saved are drawn from what the server has
+    await load(); // fields that are not on this page are fresh when it is left
   } finally {
+    if (overtaken) changes = changedSince();
     saving = false;
     updateBar();
+    if (changes.length) openChanged(changes);
+    else if (overtaken) { // refused by the app, and nothing to show for it: the values could not be read again
+      $("banner").textContent = "Not saved: the settings were changed in the meantime";
+      $("banner").hidden = false;
+    }
   }
-  if (groupsSaved) signature = null; // the groups that were saved are drawn from what the server has
-  await load(); // fields that are not on this page are fresh when it is left
 }
 
 function discardAll() {
   if (saving) return;
-  const structure = groupDrafts.size > 0 || groupDeleted.size > 0;
+  // groups that were added or taken away, or values that came from elsewhere: all is drawn anew
+  const redraw = groupDrafts.size > 0 || groupDeleted.size > 0 || changedSince().length > 0;
   groupDrafts.clear();
   groupDeleted.clear();
   for (const key of [...pending.keys()]) {
     const row = rows.get(key);
     if (row) row.discard(); else pending.delete(key);
   }
-  if (structure) rebuild(); // the groups that were added are gone, the ones that were taken away are back
+  if (redraw) { base = null; rebuild(); }
   updateBar();
 }
 
@@ -2123,16 +2276,24 @@ function updateNavbar() {
 // What the page has of the settings is told by the tag the server gave it: the refresh asks for them with it, and the server
 // answers that nothing changed with a few bytes. The name and the description do not change, they are asked for once.
 let schemaTag = null;
+async function refresh() {
+  const asked = writes;
+  let tag = null;
+  const [meta, schema] = await Promise.all([
+    lastData ? lastData.meta : api("GET", "meta"),
+    api("GET", "schema", undefined, undefined, { headers: schemaTag && lastData ? { "If-None-Match": schemaTag } : {}, response: (res) => { tag = res.headers.get("ETag"); } }),
+  ]);
+  if (writes !== asked) return;
+  schemaTag = tag || schemaTag;
+  if (schema) {
+    document.body.classList.remove("loading"); // before it is drawn: the navbar measures where the title is
+    show(meta, schema);
+  }
+}
+
 async function load() {
   try {
-    const [meta, schema] = await Promise.all([
-      lastData ? lastData.meta : api("GET", "meta"),
-      api("GET", "schema", undefined, undefined, { headers: schemaTag && lastData ? { "If-None-Match": schemaTag } : {}, response: (res) => { schemaTag = res.headers.get("ETag") || schemaTag; } }),
-    ]);
-    if (schema) {
-      document.body.classList.remove("loading"); // before it is drawn: the navbar measures where the title is
-      show(meta, schema);
-    }
+    await refresh();
   } catch (e) {
     document.body.classList.remove("loading"); // the token is asked for, or the error told
     if (e instanceof AuthError) return;

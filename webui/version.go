@@ -4,7 +4,7 @@ package webui
 
 const (
 	// Version is the tag of tuneboard the page is of.
-	Version = "v0.1.1"
+	Version = "v0.4.0"
 	// sum is the SHA-256 of the page.
-	sum = "f4b93ef6f4b49557f34e2725fc26b868a7624e6410a00abf66d08a36d933e870"
+	sum = "c92e164a77a7b5bbd164f942cb7a734460bd206288edd9422e94406321255cc6"
 )

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 	"unsafe"
@@ -113,20 +114,31 @@ func (gs *groupSet) check(c *core, sl reflect.Value, strict bool) error {
 	for i := 0; i < sl.Len(); i++ {
 		g := sl.Index(i)
 		id := g.Field(groupID).String()
+		// what is loaded without a good id gets one by its place: the same each time it is read, and so is the revision
+		spare := func() string {
+			if strict {
+				return newGroupID()
+			}
+			n := i + 1
+			for seen["g"+strconv.Itoa(n)] {
+				n++
+			}
+			return "g" + strconv.Itoa(n)
+		}
 		switch {
-		case id == "" && !strict, id == "":
-			id = newGroupID()
+		case id == "":
+			id = spare()
 		case !groupIDPattern.MatchString(id):
 			if strict {
 				return bad("group %d: the id must be letters, digits, '-' or '_', at most %d characters", i+1, groupIDLength)
 			}
-			id = newGroupID()
+			id = spare()
 		}
 		for seen[id] {
 			if strict && g.Field(groupID).String() == id {
 				return bad("group %d: the id %q is there twice", i+1, id)
 			}
-			id = newGroupID()
+			id = spare()
 		}
 		seen[id] = true
 		g.Field(groupID).SetString(id)
@@ -226,6 +238,7 @@ type groupSetDTO struct {
 	Fields  []fieldDTO     `json:"fields"`
 	Groups  []groupDTO     `json:"groups"`
 	Items   []groupItemDTO `json:"items"`
+	Rev     string         `json:"rev,omitempty"` // of the items, as that of a field
 }
 
 func (c *core) groupSetDTO(gs *groupSet, s *snapshot) groupSetDTO {
@@ -249,6 +262,7 @@ func (c *core) groupSetDTO(gs *groupSet, s *snapshot) groupSetDTO {
 		}
 		d.Items = append(d.Items, item)
 	}
+	d.Rev = c.revOf(d.Items)
 	return d
 }
 

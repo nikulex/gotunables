@@ -22,7 +22,7 @@ const protocol = 1
 //	GET    /              the page
 //	GET    /meta          {name, description, protocol}
 //	GET    /schema        {fields: [{key, type, desc, default, value, modified, enum, min, max}]}
-//	PUT    /values/{key}  {"value": ...}  -> the updated field
+//	PUT    /values/{key}  {"value": ..., "rev": ...}  -> the updated field; 409 when rev (optional) is not its revision
 //	DELETE /values/{key}  back to the default -> the updated field
 //	GET    /sources/{name}/search?q=&limit=&offset=|after=  the entries of a data source that match -> {items: [{id, name, image}], more, next};
 //	       a source that is read by a token takes after= (the next of the page before) instead of offset=
@@ -68,6 +68,7 @@ type fieldDTO struct {
 	Source    string   `json:"source,omitempty"`   // the entries are picked from this data source (GET /sources/{source}/search and /items)
 	Custom    bool     `json:"custom,omitempty"`   // an id that is not in the source may be added by hand
 	Optional  bool     `json:"optional,omitempty"` // one entry or none: the value may be null
+	Rev       string   `json:"rev,omitempty"`      // of the value: a write may name it, see revOf
 }
 
 func (c *core) api() *http.ServeMux {
@@ -187,13 +188,14 @@ func (c *core) handlePut(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Value json.RawMessage `json:"value"`
+		Rev   string          `json:"rev"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil {
 		c.writeError(w, http.StatusBadRequest, "body must be {\"value\": ...}")
 		return
 	}
 	key := r.PathValue("key")
-	c.respondChange(w, key, c.set(key, body.Value))
+	c.respondChange(w, key, c.set(key, body.Value, body.Rev))
 }
 
 func (c *core) handleDelete(w http.ResponseWriter, r *http.Request) {
@@ -203,6 +205,8 @@ func (c *core) handleDelete(w http.ResponseWriter, r *http.Request) {
 
 func (c *core) respondChange(w http.ResponseWriter, key string, err error) {
 	switch {
+	case errors.Is(err, ErrChanged):
+		c.writeError(w, http.StatusConflict, "it was changed in the meantime")
 	case errors.Is(err, ErrUnknownKey):
 		c.writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrInvalidValue):
@@ -239,7 +243,9 @@ type groupDTO struct {
 }
 
 func (c *core) dto(f *field, s *snapshot) fieldDTO {
-	return c.dtoOf(f, f.read(s.cfg.Elem().FieldByIndex(f.index)))
+	d := c.dtoOf(f, f.read(s.cfg.Elem().FieldByIndex(f.index)))
+	d.Rev = c.revOf(d.Value)
+	return d
 }
 
 // dtoOf is a field on the wire, with the value it has.

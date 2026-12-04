@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/nikulex/gotunables/internal/guard"
-	"github.com/nikulex/gotunables/ui"
+	"github.com/nikulex/gotunables/webui"
 )
 
 // protocol is the version of the source API (/meta, /schema, /values) that tuneboard speaks.
@@ -82,7 +82,7 @@ func (c *core) api() *http.ServeMux {
 }
 
 func (c *core) serveUI(w http.ResponseWriter, _ *http.Request) {
-	if err := ui.Serve(w, c.page()); err != nil {
+	if err := webui.Serve(w, c.page()); err != nil {
 		c.opts.log.Warn("tunables: write ui", "error", err)
 	}
 }
@@ -101,14 +101,14 @@ const (
 // needs no request. With a token the page is served bare: it is public, the values are not.
 func (c *core) page() []byte {
 	if c.opts.token != "" {
-		return ui.HTML
+		return webui.HTML
 	}
 	s := c.state.Load()
 	tag := fmt.Sprintf(`"%s-%d"`, c.nonce, s.version)
 	boot, err := json.Marshal(map[string]any{"meta": c.metaPayload(), "schema": c.schemaPayload(), "items": c.itemsPayload(s), "tag": tag}) // escapes < > &
 	if err != nil {
 		c.opts.log.Warn("tunables: preload the page", "error", err)
-		return ui.HTML
+		return webui.HTML
 	}
 	name := html.EscapeString(c.opts.name)
 	return []byte(strings.NewReplacer(
@@ -117,7 +117,7 @@ func (c *core) page() []byte {
 		htmlHero, `<h1 class="hero-title" id="heroName">`+name+`</h1>`,
 		htmlDesc, `<p class="hero-desc" id="desc">`+html.EscapeString(strings.TrimSpace(c.opts.description))+`</p>`,
 		htmlBoot, `<script type="application/json" id="boot">`+string(boot)+`</script>`,
-	).Replace(string(ui.HTML)))
+	).Replace(string(webui.HTML)))
 }
 
 // guard checks the bearer token and, for writes, the Origin.

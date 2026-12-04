@@ -31,7 +31,7 @@ import (
 
 	"github.com/nikulex/gotunables/internal/guard"
 	"github.com/nikulex/gotunables/peers"
-	"github.com/nikulex/gotunables/ui"
+	"github.com/nikulex/gotunables/webui"
 )
 
 const (
@@ -98,7 +98,7 @@ func New(apps []App, opts ...Option) (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", h.index)
 	mux.HandleFunc("GET /{app}", h.with(func(w http.ResponseWriter, _ *http.Request, a *app) { redirect(w, a.Name+"/") }))
 	mux.HandleFunc("GET /{app}/{$}", h.with(func(w http.ResponseWriter, _ *http.Request, _ *app) {
-		if err := ui.Serve(w, ui.HTML); err != nil {
+		if err := webui.Serve(w, webui.HTML); err != nil {
 			h.log.Warn("hub: write ui", "error", err)
 		}
 	}))
@@ -128,7 +128,7 @@ func (h *hub) index(w http.ResponseWriter, _ *http.Request) {
 	for _, n := range h.names {
 		fmt.Fprintf(&b, `<div><a href="%s/">%s</a></div>`, html.EscapeString(n), html.EscapeString(n))
 	}
-	if err := ui.Serve(w, []byte(b.String())); err != nil {
+	if err := webui.Serve(w, []byte(b.String())); err != nil {
 		h.log.Warn("hub: write the list of apps", "error", err)
 	}
 }

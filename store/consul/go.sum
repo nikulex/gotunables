@@ -2,3 +2,5 @@ github.com/nikulex/gotunables v0.11.0 h1:SadEgopWbo0YRAr1jEc2FMEr4+oTFH9/D8gqm4m
 github.com/nikulex/gotunables v0.11.0/go.mod h1:CMH1plQMzdtwf2vL/hRYVX9cM7T+Jjgm7r9WKJLuTr8=
 github.com/nikulex/gotunables/webui v0.1.0 h1:TABpgX7jbpFpcGOiRfrQHLE41tm30nwyPTDB9b1J2jU=
 github.com/nikulex/gotunables/webui v0.1.0/go.mod h1:1rdCw08dG1YOf+tAn9EZJfgFRzg9ReBCeN61xVe4xbU=
+go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
+go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=

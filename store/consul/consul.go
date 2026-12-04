@@ -1,5 +1,5 @@
-// Package consul keeps gotunables settings in a key of the KV store of Consul and syncs running instances instantly
-// with blocking queries. It asks the HTTP API itself and needs no library of Consul.
+// Package consul keeps gotunables settings, as YAML, in a key of the KV store of Consul and syncs running instances
+// instantly with blocking queries. It asks the HTTP API itself and needs no library of Consul.
 //
 //	t, err := tunables.New(Config{}, tunables.WithStore(consul.New("http://127.0.0.1:8500", "shop/settings")))
 //	defer t.Close()
@@ -35,7 +35,7 @@ type options struct {
 // Option configures New.
 type Option func(*options)
 
-// WithCodec writes the settings in another form than JSON, e.g. yaml.Marshal and yaml.Unmarshal.
+// WithCodec writes the settings in another form than YAML, e.g. json.Marshal and json.Unmarshal.
 func WithCodec(marshal func(any) ([]byte, error), unmarshal func([]byte, any) error) Option {
 	return func(o *options) { o.config.Marshal, o.config.Unmarshal = marshal, unmarshal }
 }
@@ -49,7 +49,7 @@ func WithClient(client *http.Client) Option { return func(o *options) { o.client
 
 // New returns a Store that keeps the settings under the key of the Consul at address.
 func New(address, key string, opts ...Option) *Store {
-	o := options{config: kv.Defaults(), client: http.DefaultClient}
+	o := options{config: kv.Config{Marshal: marshalYAML, Unmarshal: unmarshalYAML}, client: http.DefaultClient}
 	for _, opt := range opts {
 		opt(&o)
 	}

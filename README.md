@@ -350,3 +350,8 @@ Types on the wire: `bool`, `string`, `enum`, `int`, `float`, `duration` (a strin
   whoever opens the page, with no `Referer`: the picture hosts see their address. Serve pictures from your own host if that matters.
 - The sources are read-only and behind the same token as everything else.
 - Mount under a prefix with a trailing slash: `mux.Handle("/tunables/", http.StripPrefix("/tunables", t.Handler()))`.
+
+## License
+
+[MIT](LICENSE). The settings page in [`webui`](webui) is that of tuneboard and has its [own license](webui/LICENSE):
+free to use in your apps, not to be sold as a competing service.

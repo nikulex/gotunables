@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-//go:generate go run fetch.go v0.4.0
+//go:generate go run fetch.go v0.4.1
 
 // HTML is the page. The server fills in the name, the description and the current values (see the markers in
 // handler.go of gotunables); the page works without them too and then loads everything itself.

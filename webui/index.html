@@ -1288,6 +1288,7 @@ function updateBar() {
 
 // ---- changes made elsewhere: edits are only saved over the values they were made over ----
 let base = null; // key -> value as JSON, as it was when the page was last without edits
+let seen = new Map();
 let writes = 0;  // writes of this page: what was asked before one may not know of it
 let staleToast = null;
 
@@ -1303,8 +1304,6 @@ function changedSince() {
     .map(([key, now]) => ({ key, was: base.get(key), now }));
 }
 
-// the revisions of the settings that have one: a write names the one it is made over, and the app refuses it (409) when
-// the setting has another by then
 const revisions = (schema) => new Map([...(schema.fields || []), ...(schema.groupSets || [])].map((x) => [x.key, x.rev]));
 
 // what a write of this page has made of a setting is no change from elsewhere
@@ -1316,14 +1315,17 @@ function written(key, next) {
     if (i < 0) continue;
     list[i] = next;
     base?.set(key, valuesOf(lastData.schema).get(key));
+    seen.set(key, next.rev);
   }
 }
 
 function watchChanges() {
   if (!lastData || saving) return;
   const dirty = pending.size > 0 || groupsDirty();
-  // a field in focus is not redrawn: it may still show the old value
-  if (!base || (!dirty && !$("root").querySelector(".field :focus"))) base = valuesOf(lastData.schema);
+  if (!base || !dirty) {
+    base = valuesOf(lastData.schema);
+    seen = revisions(lastData.schema);
+  }
   const changed = dirty ? changedSince() : [];
   if (!changed.length) { staleToast?.remove(); staleToast = null; return; }
   if (!staleToast) {
@@ -2103,9 +2105,10 @@ function makeRow(name, f) {
 
   // The server's view changed (after Save or the periodic refresh): keep unsaved edits, update the rest.
   function apply(next) {
+    const moved = next.rev !== f.rev || JSON.stringify(next.value) !== JSON.stringify(f.value);
     f = next;
     if (pending.has(f.key) && same(pending.get(f.key), f.value)) pending.delete(f.key);
-    if (!pending.has(f.key) && !root.contains(document.activeElement)) setValue(f.value);
+    if (!pending.has(f.key) && (moved || !root.contains(document.activeElement))) setValue(f.value);
     root.title = "default: " + (f.default ?? "nobody");
     mark();
   }
@@ -2142,7 +2145,7 @@ async function saveAll() {
     }
     $("banner").hidden = true;
     if (changedSince().length) { overtaken = true; return; }
-    const over = revisions(lastData.schema); // taken now: a refresh during the writes must not move them on
+    const over = new Map(seen);
     for (const [key, value] of [...pending]) {
       if (groupSetsOf().some((gs) => underSet(gs, key))) continue; // the groups of a feature go as one value, below
       const row = rows.get(key);
@@ -2330,6 +2333,8 @@ if (boot) {
   load();
 }
 setInterval(load, 5000);
+addEventListener("focus", load);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>
 </html>

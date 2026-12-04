@@ -5,9 +5,16 @@ The page that `t.Handler()` and `hub` serve. It is not written here: it is
 library and talks the protocol of its `PROTOCOL.md`. Go can embed only a file of its own module, so a copy is kept
 here, generated from a tag of tuneboard. **Do not edit `index.html` and `version.go`**: the tests compare them.
 
-## Using the library
+## Using it
 
-Nothing to do: `go get github.com/nikulex/gotunables` brings the module with it.
+The app that serves the page imports it; one with only the API does not, and carries no page:
+
+```go
+import "github.com/nikulex/gotunables/webui"
+
+t, err := tunables.New(Config{}, tunables.WithPage(webui.HTML))
+h, err := hub.New(apps, hub.WithPage(webui.HTML))
+```
 
 ## Taking a new page
 
@@ -19,7 +26,10 @@ Nothing to do: `go get github.com/nikulex/gotunables` brings the module with it.
    go test
    ```
 3. Commit, tag `webui/vA.B.C`, push both.
-4. In the root: require it (`GOWORK=off go get github.com/nikulex/gotunables/webui@vA.B.C`), test, commit, release.
+4. Where it is required (`demo`, `cmd/tunables-hub`, apps): `go get github.com/nikulex/gotunables/webui@vA.B.C`.
+
+`go generate` takes the tag of tuneboard as a Go module (`go mod download`), so the checksum database and `GOPROXY`
+apply.
 
 Push a tag before anything asks for it: the Go proxy remembers for a long while that a version was not there. Never
 move a pushed tag.

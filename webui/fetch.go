@@ -1,38 +1,39 @@
 //go:build ignore
 
-// fetch takes the settings page of a release of tuneboard into index.html and writes down which it is (version.go):
+// fetch takes the settings page of a release of tuneboard into index.html and writes down which it is (version.go). The
+// release is taken as a Go module, so its checksum is checked and GOPROXY holds:
 //
-//	go run fetch.go v0.1.0                                 # a tag of tuneboard
+//	go run fetch.go v0.1.1                                 # a tag of tuneboard
 //	go run fetch.go ../../tuneboard/embed/index.html       # a file, to try a change out: the tests fail until a tag is taken
 package main
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
-	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
-	"time"
 )
 
-const address = "https://raw.githubusercontent.com/nikulex/tuneboard/refs/tags/%s/embed/index.html"
+const module = "github.com/nikulex/tuneboard"
 
 func main() {
 	if len(os.Args) != 2 {
 		log.Fatal("give a tag of tuneboard (vX.Y.Z) or a file")
 	}
-	from, version := os.Args[1], "local"
-	var page []byte
-	var err error
+	from, version, path := os.Args[1], "local", os.Args[1]
 	if regexp.MustCompile(`^v\d+\.\d+\.\d+$`).MatchString(from) {
-		version = from
-		page, err = download(fmt.Sprintf(address, from))
-	} else {
-		page, err = os.ReadFile(from)
+		dir, err := download(from)
+		if err != nil {
+			log.Fatal(err)
+		}
+		version, path = from, filepath.Join(dir, "embed", "index.html")
 	}
+	page, err := os.ReadFile(path)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -46,14 +47,18 @@ func main() {
 	}
 }
 
-func download(url string) (page []byte, err error) {
-	res, err := (&http.Client{Timeout: 30 * time.Second}).Get(url)
-	if err != nil {
-		return nil, err
+// download puts the tag of tuneboard into the module cache and tells where.
+func download(version string) (string, error) {
+	cmd := exec.Command("go", "mod", "download", "-json", module+"@"+version)
+	cmd.Env = append(os.Environ(), "GOWORK=off")
+	cmd.Stderr = os.Stderr
+	out, runErr := cmd.Output()
+	var found struct{ Dir, Error string }
+	if err := json.Unmarshal(out, &found); err != nil {
+		return "", errors.Join(runErr, err)
 	}
-	defer func() { err = errors.Join(err, res.Body.Close()) }()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", url, res.Status)
+	if found.Error != "" {
+		return "", errors.New(found.Error)
 	}
-	return io.ReadAll(res.Body)
+	return found.Dir, runErr
 }
